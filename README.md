@@ -35,7 +35,7 @@ Usuario de prueba: **admin** / **1234** (aparece ya escrito en la pantalla de in
 - Un **movimiento** (id, fecha y hora, responsable, observaciones) puede combinar varios conceptos: deuda de dinero, pago de dinero, deuda de balones y entrega de balones.
 - No se puede pagar ni devolver más de lo adeudado: ningún saldo puede quedar negativo.
 - **Contratos**: como máximo uno activo por cliente. Se **cancela automáticamente** en cuanto un movimiento deja todos los saldos en cero (la confirmación lo avisa). Un contrato cancelado no admite movimientos. Si el cliente vuelve a endeudarse, se crea automáticamente un contrato nuevo con su propio historial, y los anteriores se conservan para consulta.
-- La **antigüedad** se cuenta desde la creación del contrato activo («3 días», «2 semanas», «1 mes y 5 días», «1 año y 2 meses») y se actualiza sola cada 30 s.
+- La **antigüedad** se cuenta desde el último movimiento del cliente (en su contrato activo) («3 días», «2 semanas», «1 mes y 5 días», «1 año y 2 meses») y se actualiza sola cada 30 s.
 - Los **clientes** no se eliminan: se desactivan (solo si no tienen deuda pendiente) y pueden reactivarse.
 - Cada acción queda registrada en la **auditoría** con el usuario responsable.
 

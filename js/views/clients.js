@@ -36,7 +36,7 @@
           </div>
           <div class="cc-bottom">
             <div class="cyl-chips">${ui.cylinderChips(b)}</div>
-            <span class="cc-age">${icon('clock')}${ui.since(situation.active.createdAt)}</span>
+            <span class="cc-age">${icon('clock')}${ui.since(situation.lastMovementAt)}</span>
           </div>
         </a>
       </li>`;

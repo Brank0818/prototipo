@@ -115,7 +115,7 @@
   function cylinderChips(balance) {
     return App.domain.CYLINDERS
       .filter((c) => balance.cyl[c.id] !== 0)
-      .map((c) => `<span class="cyl-chip"><span>${c.label}</span><b>${balance.cyl[c.id]}</b></span>`)
+      .map((c) => `<span class="cyl-chip"><b>${balance.cyl[c.id]}</b><span>${c.label}</span></span>`)
       .join('');
   }
 

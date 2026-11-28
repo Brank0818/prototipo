@@ -84,8 +84,8 @@
 
   function contractItem(contract, open) {
     const active = contract.status === 'activo';
-    /* Activo: antigüedad en vivo. Cancelado: tiempo que estuvo vigente. */
-    const age = active ? ui.since(contract.createdAt) : `<span>${esc(U.formatDuration(contract.createdAt, contract.cancelledAt))}</span>`;
+    /* Activo: antigüedad en vivo desde el último movimiento. Cancelado: tiempo que estuvo vigente. */
+    const age = active ? ui.since(D.lastMovementDate(contract)) : `<span>${esc(U.formatDuration(contract.createdAt, contract.cancelledAt))}</span>`;
     const movements = contract.movements.slice().sort((a, b) => new Date(b.date) - new Date(a.date));
     const bodyId = 'contract-' + esc(contract.id);
     return `

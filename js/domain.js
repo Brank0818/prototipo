@@ -90,6 +90,15 @@
   }
 
   /* Situación resumida de un cliente para listados. */
+  /* Fecha del último movimiento del contrato (o su creación si aún no tiene). */
+  function lastMovementDate(contract) {
+    let last = contract.createdAt;
+    contract.movements.forEach((m) => { if (new Date(m.date) > new Date(last)) last = m.date; });
+    return last;
+  }
+
+  /* lastMovementAt: base de la antigüedad de la deuda. Solo el contrato activo
+     admite movimientos, así que su último movimiento es el último del cliente. */
   function clientSituation(client) {
     const active = getActiveContract(client);
     const balance = active ? contractBalance(active) : emptyBalance();
@@ -98,6 +107,7 @@
       active,
       balance,
       hasDebt,
+      lastMovementAt: active ? lastMovementDate(active) : null,
       inactive: client.status !== 'activo'
     };
   }
@@ -115,7 +125,7 @@
     return U.normalize(client.name).includes(q) || (!!client.docNumber && U.normalize(client.docNumber).includes(digits));
   }
 
-  /* Clientes con deuda (más antigua primero) y clientes sin deuda (alfabético, inactivos al final). */
+  /* Clientes con deuda (último movimiento más antiguo primero) y clientes sin deuda (alfabético, inactivos al final). */
   function groupedClients(query) {
     const withDebt = [];
     const withoutDebt = [];
@@ -124,7 +134,7 @@
       const situation = clientSituation(client);
       (situation.hasDebt ? withDebt : withoutDebt).push({ client, situation });
     });
-    withDebt.sort((a, b) => new Date(a.situation.active.createdAt) - new Date(b.situation.active.createdAt));
+    withDebt.sort((a, b) => new Date(a.situation.lastMovementAt) - new Date(b.situation.lastMovementAt));
     withoutDebt.sort((a, b) => (a.situation.inactive - b.situation.inactive) || a.client.name.localeCompare(b.client.name, 'es'));
     return { withDebt, withoutDebt };
   }
@@ -433,7 +443,7 @@
         totals.cyl[id] += s.balance.cyl[id];
         if (s.balance.cyl[id] > 0) owingByCylinder[id] += 1;
       });
-      ranking.push({ client, balance: s.balance, since: s.active.createdAt });
+      ranking.push({ client, balance: s.balance, since: s.lastMovementAt });
     });
     ranking.sort((a, b) => b.balance.money - a.balance.money || cylinderTotal(b.balance) - cylinderTotal(a.balance));
 
@@ -469,7 +479,7 @@
     buildClient, buildContract, applyMovement, applyCancel, applyClientStatus, buildAudit,
     saveClient, setClientStatus,
     parseDetails, checkMovement, registerMovement,
-    login, logout, audit,
+    login, logout, audit, lastMovementDate,
     summary
   };
 })(window.App);
