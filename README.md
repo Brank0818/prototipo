@@ -43,7 +43,7 @@ Usuario de prueba: **admin** / **1234** (aparece ya escrito en la pantalla de in
 
 ```
 index.html            Punto de entrada
-css/styles.css        Sistema visual completo (monocromático, píldoras, contornos punteados)
+css/styles.css        Sistema visual completo (tema oscuro, acento lavanda, barra lateral en escritorio y barra inferior en móvil)
 js/utils.js           Formato de dinero y fechas, antigüedad, búsqueda
 js/icons.js           Iconos SVG lineales con el mismo trazo
 js/domain.js          Modelo de datos y reglas de negocio (saldos, contratos, movimientos, clientes)

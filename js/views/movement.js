@@ -136,7 +136,7 @@
         </form>`;
     }
 
-    return ui.layout({ title: 'MOVIMIENTO', back: '#/clientes/' + esc(client.id), body, narrow: true });
+    return ui.layout({ title: 'Nuevo movimiento', back: '#/clientes/' + esc(client.id), body, narrow: true });
   }
 
   function mount(root, params) {

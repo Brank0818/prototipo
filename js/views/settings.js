@@ -14,6 +14,7 @@
     const session = App.session.get();
     const movements = st.clients.reduce((n, c) => n + c.contracts.reduce((m, k) => m + k.movements.length, 0), 0);
     const contracts = st.clients.reduce((n, c) => n + c.contracts.length, 0);
+    const theme = ui.getTheme();
 
     const body = `
       <section class="card user-card">
@@ -25,6 +26,17 @@
           ${ui.tag(user.role, 'dark')}
         </div>
         ${session && session.since ? `<p class="user-since">${icon('clock')}<span>Sesión iniciada el ${U.formatDateTime(session.since)}</span></p>` : ''}
+      </section>
+
+      <section class="card">
+        ${ui.sectionHead('Apariencia')}
+        <div class="theme-switch" role="radiogroup" aria-label="Tema de la interfaz">
+          ${[['dark', 'moon', 'Oscuro'], ['light', 'sun', 'Claro']].map(([id, ic, label]) => `
+            <button type="button" class="theme-opt${theme === id ? ' is-selected' : ''}" role="radio" aria-checked="${theme === id}" data-theme-opt="${id}">
+              ${icon(ic)}<span>${label}</span>
+            </button>`).join('')}
+        </div>
+        <p class="muted-note theme-note">Se guarda en este navegador.</p>
       </section>
 
       <section class="card">
@@ -47,11 +59,21 @@
         <button class="btn btn-primary btn-block" type="button" data-action="logout">${icon('logout')}<span>Cerrar sesión</span></button>
         <p class="app-version">GLP Control · prototipo v1.0 · HTML, CSS y JavaScript</p>
       </section>`;
-    return ui.layout({ title: 'AJUSTES', nav: 'ajustes', body, narrow: true });
+    return ui.layout({ title: 'Ajustes', nav: 'ajustes', body, narrow: true });
   }
 
   function mount(root) {
     root.querySelector('#content').addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-theme-opt]');
+      if (opt) {
+        ui.setTheme(opt.dataset.themeOpt);
+        root.querySelectorAll('[data-theme-opt]').forEach((b) => {
+          const on = b === opt;
+          b.classList.toggle('is-selected', on);
+          b.setAttribute('aria-checked', String(on));
+        });
+        return;
+      }
       const btn = e.target.closest('[data-action="reset"], [data-action="clear"]');
       if (!btn) return;
       const reset = btn.dataset.action === 'reset';

@@ -47,18 +47,16 @@
 
   /* opts: { title, back, menuItems, menuHeading, headerExtra } */
   function topbar(opts) {
-    /* Con búsqueda (pantalla principal): fila 1 = título y kebab separados; fila 2 = búsqueda. */
+    /* Título grande a la izquierda y menú a la derecha. */
     const split = !!opts.headerExtra && !opts.back;
-    let left = '<span class="topbar-spacer" aria-hidden="true"></span>';
-    if (opts.back) left = `<a class="icon-btn round" href="${opts.back}" aria-label="Volver">${icon('back')}</a>`;
-    if (split) left = '';
+    const left = opts.back ? `<a class="icon-btn round" href="${opts.back}" aria-label="Volver">${icon('back')}</a>` : '';
     return `
       <header class="topbar${opts.headerExtra ? ' has-extra' : ''}">
         <div class="topbar-row${split ? ' is-split' : ''}">
           ${left}
-          <h1 class="pill-title">${esc(opts.title)}</h1>
+          <div class="topbar-title"><h1 class="pill-title">${esc(opts.title)}</h1></div>
           <div class="kebab">
-            <button class="icon-btn" type="button" data-kebab aria-label="Menú" aria-haspopup="true" aria-expanded="false">${icon('kebab')}</button>
+            <button class="icon-btn round" type="button" data-kebab aria-label="Menú" aria-haspopup="true" aria-expanded="false">${icon('kebab')}</button>
             ${userMenu(opts.menuItems, opts.menuHeading)}
           </div>
         </div>
@@ -66,25 +64,63 @@
       </header>`;
   }
 
-  function bottomNav(active) {
+  /*
+   * Navegación principal. En móvil es la barra inferior; en escritorio, la barra lateral
+   * (con marca y usuario). desktopOnly: pantallas secundarias que en móvil no la muestran.
+   */
+  function bottomNav(active, desktopOnly) {
+    const user = App.session.user();
     return `
-      <nav class="bottom-nav" aria-label="Navegación principal">
+      <nav class="bottom-nav${desktopOnly ? ' is-desktop-only' : ''}" aria-label="Navegación principal">
+        <a class="nav-brand" href="#/clientes">
+          <span class="brand-mark">${icon('cylinder')}</span>
+          <span class="brand-text"><b>GLP Control</b><small>Deudas de clientes</small></span>
+        </a>
         ${NAV.map((item) => `
           <a class="nav-item${item.id === active ? ' is-active' : ''}" href="${item.href}"${item.id === active ? ' aria-current="page"' : ''}>
             ${icon(item.icon)}<span>${item.label}</span>
           </a>`).join('')}
+        ${user ? `
+          <div class="nav-user">
+            <span class="avatar">${icon('user')}</span>
+            <span class="nav-user-text"><b>${esc(user.name)}</b><small>${esc(user.role)}</small></span>
+            <button class="icon-btn small" type="button" data-action="logout" aria-label="Cerrar sesión">${icon('logout')}</button>
+          </div>` : ''}
       </nav>`;
   }
 
   /* opts: { title, back, nav, body, fab, narrow, menuItems, menuHeading, headerExtra } */
   function layout(opts) {
+    /* Las pantallas sin barra (formularios, movimientos) pertenecen a Clientes. */
     return `
       ${topbar(opts)}
       <main class="content${opts.nav ? '' : ' no-nav'}" id="content">
         <div class="content-inner${opts.narrow ? ' narrow' : ''}">${opts.body}</div>
       </main>
       ${opts.fab || ''}
-      ${opts.nav ? bottomNav(opts.nav) : ''}`;
+      ${bottomNav(opts.nav || 'clientes', !opts.nav)}`;
+  }
+
+  /* ---------- Tema claro / oscuro ---------- */
+
+  /* index.html aplica el tema guardado antes de pintar, para evitar un destello. */
+  const THEME_KEY = 'glp-control:theme';
+
+  function getTheme() {
+    try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; }
+  }
+
+  function applyTheme(theme) {
+    const t = theme || getTheme();
+    if (t === 'light') document.documentElement.dataset.theme = 'light';
+    else delete document.documentElement.dataset.theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = t === 'light' ? '#f4f4f7' : '#0c0c11';
+  }
+
+  function setTheme(theme) {
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* sin almacenamiento: solo esta sesión */ }
+    applyTheme(theme);
   }
 
   /* ---------- Piezas reutilizables ---------- */
@@ -230,6 +266,7 @@
 
   App.ui = {
     layout, topbar, bottomNav, sectionHead, countPill, tag, emptyState, cylinderChips, since, fieldError,
-    toast, modal, confirm, alert, closeModal, closeMenus, initGlobalHandlers
+    toast, modal, confirm, alert, closeModal, closeMenus, initGlobalHandlers,
+    getTheme, setTheme, applyTheme
   };
 })(window.App);

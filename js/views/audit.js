@@ -68,7 +68,7 @@
         ${TYPES.map((t) => `<button class="chip${t.id === view.type ? ' is-selected' : ''}" type="button" data-type="${t.id}" aria-pressed="${t.id === view.type}">${t.label}</button>`).join('')}
       </div>
       <section class="card" id="audit-list">${list()}</section>`;
-    return ui.layout({ title: 'AUDITORÍA', nav: 'auditoria', body, narrow: true });
+    return ui.layout({ title: 'Historial de auditoría', nav: 'auditoria', body, narrow: true });
   }
 
   function mount(root) {

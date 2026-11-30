@@ -6,46 +6,42 @@
   const esc = App.utils.escapeHtml;
   App.views = App.views || {};
 
-  /* Ilustración lineal: tres balones de GLP con casillas punteadas y checks, como la referencia. */
+  /* Ilustración: tarjeta oscura de saldo con gráfico lavanda luminoso, como las tarjetas de la referencia. */
   const ILLUSTRATION = `
-    <svg class="login-art" viewBox="0 0 320 250" role="img" aria-label="Ilustración de balones de gas">
-      <g fill="none" stroke="#1f1f1f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-        <!-- casillas punteadas con check -->
-        <rect x="14" y="40" width="40" height="40" stroke="#9b9b9b" stroke-width="1.6" stroke-dasharray="2 4"/>
-        <path d="M22 58l10 12 22-34" stroke-width="4"/>
-        <rect x="262" y="22" width="36" height="36" stroke="#9b9b9b" stroke-width="1.6" stroke-dasharray="2 4"/>
-        <path d="M269 39l9 10 19-28" stroke-width="4"/>
-        <rect x="276" y="150" width="28" height="28" stroke="#9b9b9b" stroke-width="1.6" stroke-dasharray="2 4"/>
-        <path d="M281 163l7 8 14-20" stroke-width="3.4"/>
-
-        <!-- balón 45 kg -->
-        <g>
-          <rect x="146" y="22" width="44" height="30" rx="9" fill="#fff"/>
-          <rect x="157" y="30" width="22" height="10" rx="5" fill="#fff"/>
-          <rect x="124" y="50" width="88" height="168" rx="34" fill="#fff"/>
-          <rect x="124" y="104" width="88" height="16" fill="#1f1f1f"/>
-          <path d="M124 160h88" stroke-dasharray="3 6"/>
-          <rect x="134" y="216" width="68" height="14" rx="4" fill="#1f1f1f"/>
-          <text x="168" y="185" text-anchor="middle" font-family="Nunito Sans, sans-serif" font-weight="800" font-size="20" fill="#1f1f1f" stroke="none">45</text>
-        </g>
-        <!-- balón 10 kg -->
-        <g>
-          <rect x="72" y="92" width="30" height="22" rx="7" fill="#fff"/>
-          <rect x="58" y="110" width="58" height="108" rx="24" fill="#fff"/>
-          <rect x="58" y="140" width="58" height="12" fill="#1f1f1f"/>
-          <rect x="65" y="216" width="44" height="12" rx="4" fill="#1f1f1f"/>
-          <text x="87" y="192" text-anchor="middle" font-family="Nunito Sans, sans-serif" font-weight="800" font-size="16" fill="#1f1f1f" stroke="none">10</text>
-        </g>
-        <!-- balón 5 kg -->
-        <g>
-          <rect x="235" y="134" width="22" height="18" rx="6" fill="#fff"/>
-          <rect x="224" y="150" width="44" height="68" rx="18" fill="#fff"/>
-          <rect x="224" y="168" width="44" height="10" fill="#1f1f1f"/>
-          <rect x="230" y="216" width="32" height="12" rx="4" fill="#1f1f1f"/>
-          <text x="246" y="204" text-anchor="middle" font-family="Nunito Sans, sans-serif" font-weight="800" font-size="14" fill="#1f1f1f" stroke="none">5</text>
-        </g>
-        <path d="M26 232h268" stroke-width="2"/>
+    <svg class="login-art" viewBox="0 0 320 176" role="img" aria-label="Ilustración: tarjeta de saldo con gráfico">
+      <defs>
+        <linearGradient id="la-bg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#191921"/><stop offset="1" stop-color="#111117"/>
+        </linearGradient>
+        <linearGradient id="la-area" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#b6a8ff" stop-opacity=".28"/><stop offset="1" stop-color="#b6a8ff" stop-opacity="0"/>
+        </linearGradient>
+        <filter id="la-glow" x="-20%" y="-50%" width="140%" height="200%">
+          <feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <rect x="0.75" y="0.75" width="318.5" height="174.5" rx="20" fill="url(#la-bg)" stroke="#26262f" stroke-width="1.5"/>
+      <rect x="18" y="18" width="32" height="32" rx="9" fill="#b6a8ff"/>
+      <g fill="none" stroke="#15121f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M31.5 25v-1.6c0-.5.4-.9.9-.9h3.2c.5 0 .9.4.9.9V25"/><rect x="27" y="25" width="14" height="19" rx="5"/><path d="M27 31.5h14"/>
       </g>
+      <g font-family="Outfit, sans-serif">
+        <text x="62" y="30" font-size="11" fill="#7f7f8c">Deuda de balones</text>
+        <text x="62" y="46" font-size="15" fill="#f4f4f6">Balón 10 kg</text>
+        <text x="18" y="84" font-size="11" fill="#7f7f8c">Saldo pendiente</text>
+        <text x="18" y="118" font-size="34" font-weight="300" fill="#f4f4f6">S/ 1,328<tspan font-size="20" fill="#8c8c99">.00</tspan></text>
+        <text x="36" y="144" font-size="12" fill="#3ecf6e">12.4% cobrado</text>
+      </g>
+      <circle cx="25" cy="140" r="6" fill="#3ecf6e"/>
+      <path d="M22.4 140.2l1.8 1.8 3.4-3.6" fill="none" stroke="#0c0c11" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="294" cy="34" r="14" fill="none" stroke="#2e2e39" stroke-width="1.5"/>
+      <path d="M289.5 38.5l9-9M291 29.5h7.5V37" fill="none" stroke="#f4f4f6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M150 140h170" stroke="#3b3b48" stroke-width="1.2" stroke-dasharray="3 4"/>
+      <path d="M150 150c12 0 16-22 30-22s16 14 30 10 16-30 32-32 16 14 30 6 14-34 28-40V176H150z" fill="url(#la-area)"/>
+      <path d="M150 150c12 0 16-22 30-22s16 14 30 10 16-30 32-32 16 14 30 6 14-34 28-40" fill="none" stroke="#b6a8ff" stroke-width="2.4" stroke-linecap="round" filter="url(#la-glow)"/>
+      <circle cx="242" cy="106" r="4.5" fill="#0c0c11" stroke="#b6a8ff" stroke-width="2"/>
+      <rect x="214" y="78" width="56" height="20" rx="7" fill="#1e1e27" stroke="#2e2e39"/>
+      <text x="242" y="92" text-anchor="middle" font-family="Outfit, sans-serif" font-size="11" fill="#f4f4f6">+S/ 245</text>
     </svg>`;
 
   function render() {
@@ -54,7 +50,10 @@
       <div class="login">
         <div class="login-rings" aria-hidden="true"></div>
         <div class="login-inner">
-          <p class="pill-title login-pill">GLP CONTROL</p>
+          <p class="nav-brand login-pill">
+            <span class="brand-mark">${icon('cylinder')}</span>
+            <span class="brand-text"><b>GLP Control</b><small>Deudas de clientes</small></span>
+          </p>
           <h1 class="login-hello">¡Hola!</h1>
           <p class="login-sub">Control de deudas de dinero y balones</p>
           ${ILLUSTRATION}
@@ -70,7 +69,7 @@
             ${App.ui.fieldError('')}
             <div class="login-foot">
               <p class="login-hint">Usuario de prueba<br><b>${esc(user.username)}</b> · <b>${esc(user.password)}</b></p>
-              <button class="arrow-btn" type="submit" aria-label="Ingresar">${icon('arrowRight')}</button>
+              <button class="arrow-btn" type="submit"><span>Ingresar</span>${icon('arrowRight')}</button>
             </div>
           </form>
         </div>

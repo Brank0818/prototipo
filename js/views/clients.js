@@ -20,6 +20,12 @@
     return '#/clientes/' + esc(client.id);
   }
 
+  /* Iniciales del cliente en un cuadro de color, como el icono de cada activo. */
+  function avatar(client) {
+    const letters = client.name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
+    return `<span class="cc-avatar" aria-hidden="true">${esc(letters || '?')}</span>`;
+  }
+
   function settledMark(situation) {
     return situation.inactive ? ui.tag('Inactivo', 'muted') : `<span class="row-check">${icon('check')}</span>`;
   }
@@ -31,6 +37,7 @@
       <li>
         <a class="client-card" href="${href(client)}">
           <div class="cc-top">
+            ${avatar(client)}
             <span class="cc-name">${esc(client.name)}</span>
             <span class="cc-money${b.money === 0 ? ' is-zero' : ''}">${U.formatMoney(b.money)}</span>
           </div>
@@ -49,6 +56,7 @@
       <li>
         <a class="client-card is-settled${item.situation.inactive ? ' is-inactive' : ''}" href="${href(item.client)}">
           <div class="cc-top">
+            ${avatar(item.client)}
             <span class="cc-name">${esc(item.client.name)}</span>
             ${settledMark(item.situation)}
           </div>
@@ -60,6 +68,7 @@
     return `
       <li>
         <a class="row-pill${item.situation.inactive ? ' is-inactive' : ''}" href="${href(item.client)}">
+          ${avatar(item.client)}
           <span class="row-name">${esc(item.client.name)}</span>
           ${settledMark(item.situation)}
         </a>
@@ -118,7 +127,7 @@
       </div>`;
 
     return ui.layout({
-      title: 'GLP CONTROL',
+      title: 'Clientes con deuda',
       nav: 'clientes',
       headerExtra: search,
       body: `<div id="client-results">${results()}</div>`,

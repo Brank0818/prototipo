@@ -59,7 +59,7 @@
       </form>`;
 
     return ui.layout({
-      title: client ? 'EDITAR CLIENTE' : 'NUEVO CLIENTE',
+      title: client ? 'Editar cliente' : 'Nuevo cliente',
       back: client ? '#/clientes/' + client.id : '#/clientes',
       body,
       narrow: true

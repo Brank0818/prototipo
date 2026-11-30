@@ -29,7 +29,7 @@
 
   function notFound() {
     return App.ui.layout({
-      title: 'NO ENCONTRADO',
+      title: 'No encontrado',
       back: '#/clientes',
       nav: 'clientes',
       body: App.ui.emptyState('alert', 'Página no encontrada', 'El cliente o la página que buscas no existe.',
@@ -69,9 +69,11 @@
   function start() {
     App.store.init();
     App.ui.initGlobalHandlers();
+    App.ui.applyTheme();
     window.addEventListener('hashchange', render);
     /* Si los datos cambian en otra pestaña, se recargan. */
     window.addEventListener('storage', (e) => {
+      if (e.key === 'glp-control:theme') { App.ui.applyTheme(); render(); return; }
       if (e.key && e.key.indexOf('glp-control:') === 0) { App.store.init(); render(); }
     });
     setInterval(tick, 30000);

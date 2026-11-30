@@ -145,7 +145,7 @@
     if (!client) return null;
     const inactive = client.status !== 'activo';
     return ui.layout({
-      title: 'DETALLE',
+      title: 'Detalle del cliente',
       back: '#/clientes',
       nav: 'clientes',
       narrow: true,

@@ -1,4 +1,4 @@
-/* Iconos lineales (outline) en SVG, todos con el mismo trazo de 1.8. */
+/* Iconos lineales (outline) en SVG, todos con el mismo trazo fino de 1.7. */
 (function (App) {
   'use strict';
 
@@ -8,6 +8,9 @@
     user: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M6.3 18.3c1.3-2.1 3.3-3.2 5.7-3.2s4.4 1.1 5.7 3.2"/>',
     kebab: `<circle cx="12" cy="5.5" r="1.8" ${DOT}/><circle cx="12" cy="12" r="1.8" ${DOT}/><circle cx="12" cy="18.5" r="1.8" ${DOT}/>`,
     back: '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/>',
+    moon: '<path d="M19.5 14.6A8 8 0 019.4 4.5a8 8 0 1010.1 10.1z"/>',
+    arrowUpRight: '<path d="M7 17L17 7"/><path d="M8.5 7H17v8.5"/>',
     arrowRight: '<path d="M4 12h16"/><path d="M14 6l6 6-6 6"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
     plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
@@ -43,7 +46,7 @@
 
   function icon(name, extraClass) {
     return '<svg class="ico' + (extraClass ? ' ' + extraClass : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+      'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
       (PATHS[name] || '') + '</svg>';
   }
 

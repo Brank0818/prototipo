@@ -173,7 +173,7 @@
   function buildClient(st, data, user, date) {
     const client = {
       id: 'C-' + U.pad(nextSeq(st, 'client'), 4),
-      name: data.name,
+      name: String(data.name).toLocaleUpperCase('es'), /* los nombres se guardan siempre en mayúsculas */
       docType: data.docType || '',
       docNumber: data.docNumber || '',
       phone: data.phone || '',
@@ -264,7 +264,7 @@
 
   function cleanClientData(data) {
     return {
-      name: String(data.name || '').trim().replace(/\s+/g, ' '),
+      name: String(data.name || '').trim().replace(/\s+/g, ' ').toLocaleUpperCase('es'),
       docType: data.docType || '',
       docNumber: String(data.docNumber || '').trim().replace(/\s+/g, '').toUpperCase(),
       phone: String(data.phone || '').trim(),

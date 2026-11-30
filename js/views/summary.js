@@ -101,7 +101,7 @@
             </ul>` : ui.emptyState('check', 'Sin deudas de dinero', '')}
         </section>
       </div>`;
-    return ui.layout({ title: 'RESUMEN', nav: 'resumen', body });
+    return ui.layout({ title: 'Resumen general', nav: 'resumen', body });
   }
 
   App.views.summary = { title: 'Resumen', render };

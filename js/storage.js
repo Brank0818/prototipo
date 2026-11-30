@@ -37,6 +37,13 @@
       const data = read(DATA_KEY);
       if (data && data.version === VERSION && Array.isArray(data.clients)) {
         this.state = data;
+        /* Los nombres de clientes van en mayúsculas: se ajustan los guardados antes de esta regla. */
+        let changed = false;
+        data.clients.forEach((c) => {
+          const upper = String(c.name).toLocaleUpperCase('es');
+          if (upper !== c.name) { c.name = upper; changed = true; }
+        });
+        if (changed) this.save();
       } else {
         this.state = App.seed.build();
         this.save();
