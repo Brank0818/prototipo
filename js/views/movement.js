@@ -12,9 +12,11 @@
   let rows = [];
   let keySeq = 0;
 
+  const DEFAULT_CYLINDER = '10';
+
   function newRow(concept) {
     keySeq += 1;
-    return { key: 'r' + keySeq, concept, amount: '', cylinder: '', quantity: '0' };
+    return { key: 'r' + keySeq, concept, amount: '', cylinder: '', quantity: '' };
   }
 
   function conceptTile(row, concept) {
@@ -55,7 +57,7 @@
           <span class="field-label">Cantidad</span>
           <div class="stepper">
             <button type="button" class="step-btn" data-step="-1" aria-label="Restar uno">${icon('minus')}</button>
-            <input class="step-input" data-input="quantity" inputmode="numeric" autocomplete="off" value="${esc(row.quantity)}" aria-label="Cantidad de balones">
+            <input class="step-input" data-input="quantity" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(row.quantity)}" aria-label="Cantidad de balones">
             <button type="button" class="step-btn" data-step="1" aria-label="Sumar uno">${icon('plus')}</button>
           </div>
           ${ui.fieldError('')}
@@ -91,8 +93,8 @@
 
   function banner(client) {
     const active = D.getActiveContract(client);
-    let sub = 'Sin contrato activo · se creará uno al registrar una deuda';
-    if (active) sub = 'Contrato ' + active.code + ' · desde ' + U.formatDate(active.createdAt);
+    let sub = 'Sin deuda activa · se abrirá una al registrar un concepto de deuda';
+    if (active) sub = 'Deuda ' + active.code + ' · desde ' + U.formatDate(active.createdAt);
     if (client.status !== 'activo') sub = 'Cliente desactivado';
     return `
       <section class="client-banner">
@@ -177,7 +179,13 @@
       if (!row) return;
       hideAlert();
       const conceptBtn = e.target.closest('[data-concept]');
-      if (conceptBtn) { row.concept = conceptBtn.dataset.concept; draw(); return; }
+      if (conceptBtn) {
+        row.concept = conceptBtn.dataset.concept;
+        /* Conceptos de balones: 10 kg seleccionado por defecto si aún no se eligió tipo. */
+        if (D.CONCEPTS[row.concept].kind === 'cylinder' && !row.cylinder) row.cylinder = DEFAULT_CYLINDER;
+        draw();
+        return;
+      }
       const cylBtn = e.target.closest('[data-cyl]');
       if (cylBtn) { row.cylinder = cylBtn.dataset.cyl; draw(); return; }
       const stepBtn = e.target.closest('[data-step]');
@@ -204,7 +212,7 @@
     });
 
     form.querySelector('[data-add]').addEventListener('click', () => {
-      rows.push(newRow('deuda_balon'));
+      rows.push(newRow('deuda_dinero'));
       draw();
       hideAlert();
       const last = list.lastElementChild;
@@ -226,9 +234,9 @@
       ui.confirm({
         title: '¿Registrar movimiento?',
         message: (check.willCreateContract
-          ? 'Se creará un nuevo contrato de deuda para ' + check.client.name + '.'
-          : 'Se registrará en el contrato ' + check.active.code + ' de ' + check.client.name + '.') +
-          (check.willClose ? ' Todos los saldos quedarán en cero y el contrato se cancelará automáticamente.' : ''),
+          ? 'Se abrirá una nueva deuda para ' + check.client.name + '.'
+          : 'Se registrará en la deuda ' + check.active.code + ' de ' + check.client.name + '.') +
+          (check.willClose ? ' Todos los saldos quedarán en cero y la deuda se marcará como saldada.' : ''),
         confirmText: 'Confirmar',
         icon: 'note'
       }).then((ok) => {
@@ -236,8 +244,8 @@
         const result = D.registerMovement(params.id, input);
         if (!result.ok) { showAlert(result.message); return; }
         let message = 'Movimiento registrado';
-        if (result.closed) message += ' · contrato ' + result.contract.code + ' cancelado';
-        else if (result.created) message += ' · nuevo contrato ' + result.contract.code;
+        if (result.closed) message += ' · deuda ' + result.contract.code + ' saldada';
+        else if (result.created) message += ' · nueva deuda ' + result.contract.code;
         ui.toast(message);
         /* Tras guardar se abre el detalle del cliente, con el movimiento ya en su historial. */
         location.hash = '#/clientes/' + encodeURIComponent(params.id);

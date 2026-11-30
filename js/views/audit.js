@@ -11,7 +11,7 @@
   const TYPES = [
     { id: 'todos', label: 'Todos' },
     { id: 'movimiento', label: 'Movimientos', icon: 'cash' },
-    { id: 'contrato', label: 'Contratos', icon: 'file' },
+    { id: 'contrato', label: 'Deudas', icon: 'file' },
     { id: 'cliente', label: 'Clientes', icon: 'users' },
     { id: 'sesion', label: 'Sesión', icon: 'login' },
     { id: 'sistema', label: 'Sistema', icon: 'database' }

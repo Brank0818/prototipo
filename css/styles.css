@@ -1609,6 +1609,9 @@ button {
   font-weight: 300;
   background: transparent;
 }
+.step-input::placeholder {
+  color: var(--muted);
+}
 .notes-field {
   margin-top: 14px;
 }

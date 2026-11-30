@@ -31,6 +31,7 @@ Opening `index.html` via `file://` must also keep working. Test login: `admin` /
 - Balances are **never stored**. They are always computed by summing the active contract's movement details (`+` debt, `−` payment/return), separately for money and each cylinder size. Money is in **cents** (integers).
 - A movement can combine several concepts (`deuda_dinero`, `pago_dinero`, `deuda_balon`, `entrega_balon`). No balance may go negative.
 - At most one active contract per client. It auto-cancels when a movement brings all balances to zero, and a cancelled contract accepts no movements. New debt opens a new contract; old ones are kept for history.
+- In the UI a contract is called a **deuda** (code `DE-0001`; states shown as «Activa» / «Saldada»). Internal identifiers (`contracts`, `type: 'contrato'`, `status`) keep the contract naming; `upgrade()` in `storage.js` renames old `CT-` codes and audit texts.
 - Clients are never deleted, only deactivated (and only with no pending debt).
 - Client names are always stored in uppercase (`toLocaleUpperCase('es')` in `cleanClientData` and `buildClient`; `store.init` upgrades names saved before this rule).
 - Every mutating action writes an audit record with the responsible user.

@@ -29,6 +29,32 @@
     try { localStorage.removeItem(key); } catch (e) { /* sin acceso */ }
   }
 
+  /*
+   * Ajustes de presentación sobre datos guardados antes de las reglas actuales
+   * (no cambian la forma de los datos, por eso no hace falta subir VERSION):
+   * - nombres de clientes en mayúsculas;
+   * - códigos de deuda DE-0001 (antes CT-0001) y textos de auditoría con el término "deuda".
+   */
+  const OLD_ACTIONS = {
+    'Contrato creado': 'Deuda abierta',
+    'Contrato cancelado automáticamente': 'Deuda saldada automáticamente'
+  };
+  const oldCode = (text) => String(text).replace(/\bCT-(\d+)/g, 'DE-$1');
+
+  function upgrade(data) {
+    let changed = false;
+    const set = (obj, key, value) => { if (obj[key] !== value) { obj[key] = value; changed = true; } };
+    data.clients.forEach((c) => {
+      set(c, 'name', String(c.name).toLocaleUpperCase('es'));
+      (c.contracts || []).forEach((k) => set(k, 'code', oldCode(k.code)));
+    });
+    (data.audit || []).forEach((a) => {
+      set(a, 'description', oldCode(a.description));
+      if (OLD_ACTIONS[a.action]) set(a, 'action', OLD_ACTIONS[a.action]);
+    });
+    return changed;
+  }
+
   const store = {
     VERSION,
     state: null,
@@ -37,13 +63,7 @@
       const data = read(DATA_KEY);
       if (data && data.version === VERSION && Array.isArray(data.clients)) {
         this.state = data;
-        /* Los nombres de clientes van en mayúsculas: se ajustan los guardados antes de esta regla. */
-        let changed = false;
-        data.clients.forEach((c) => {
-          const upper = String(c.name).toLocaleUpperCase('es');
-          if (upper !== c.name) { c.name = upper; changed = true; }
-        });
-        if (changed) this.save();
+        if (upgrade(data)) this.save();
       } else {
         this.state = App.seed.build();
         this.save();

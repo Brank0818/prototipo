@@ -192,7 +192,7 @@
     const n = nextSeq(st, 'contract');
     const contract = {
       id: 'K-' + U.pad(n, 4),
-      code: 'CT-' + U.pad(n, 4),
+      code: 'DE-' + U.pad(n, 4),
       status: 'activo',
       createdAt: date,
       createdBy: user ? user.name : 'Sistema',
@@ -201,7 +201,7 @@
       movements: []
     };
     client.contracts.push(contract);
-    buildAudit(st, { type: 'contrato', action: 'Contrato creado', description: contract.code + ' · ' + client.name, user, date, clientId: client.id });
+    buildAudit(st, { type: 'contrato', action: 'Deuda abierta', description: contract.code + ' · ' + client.name, user, date, clientId: client.id });
     return contract;
   }
 
@@ -242,7 +242,7 @@
     contract.cancelledBy = user ? user.name : 'Sistema';
     buildAudit(st, {
       type: 'contrato',
-      action: 'Contrato cancelado automáticamente',
+      action: 'Deuda saldada automáticamente',
       description: contract.code + ' · ' + client.name + ' · saldos en cero',
       user, date, clientId: client.id
     });
@@ -366,7 +366,7 @@
     const active = getActiveContract(client);
     const includesDebt = parsed.details.some((d) => CONCEPTS[d.concept].sign > 0);
     if (!active && !includesDebt) {
-      return { ok: false, message: 'El cliente no tiene un contrato activo. Solo puedes registrar pagos o entregas cuando existe una deuda.' };
+      return { ok: false, message: 'El cliente no tiene una deuda activa. Solo puedes registrar pagos o entregas cuando existe una deuda.' };
     }
 
     /* Ningún saldo puede quedar negativo: no se puede pagar ni devolver más de lo adeudado. */

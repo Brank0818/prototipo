@@ -44,7 +44,7 @@
         <p class="muted-note">Este prototipo no usa servidor ni base de datos: toda la información se guarda en LocalStorage, solo en este navegador.</p>
         <ul class="stat-rows">
           <li><span>Clientes</span><b>${st.clients.length}</b></li>
-          <li><span>Contratos</span><b>${contracts}</b></li>
+          <li><span>Deudas</span><b>${contracts}</b></li>
           <li><span>Movimientos</span><b>${movements}</b></li>
           <li><span>Registros de auditoría</span><b>${st.audit.length}</b></li>
         </ul>
@@ -81,7 +81,7 @@
         title: reset ? '¿Restablecer datos?' : '¿Empezar sin datos?',
         message: reset
           ? 'Se reemplazarán los datos actuales por los clientes y movimientos de demostración.'
-          : 'Se eliminarán todos los clientes, contratos, movimientos y registros de auditoría de este navegador.',
+          : 'Se eliminarán todos los clientes, deudas, movimientos y registros de auditoría de este navegador.',
         confirmText: reset ? 'Restablecer' : 'Borrar datos',
         icon: reset ? 'refresh' : 'trash'
       }).then((ok) => {

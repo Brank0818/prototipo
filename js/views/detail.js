@@ -93,12 +93,12 @@
         <button class="contract-head" type="button" aria-expanded="${open}" aria-controls="${bodyId}">
           <span class="contract-code">${esc(contract.code)}</span>
           <span class="contract-age">${icon('clock')}${age}</span>
-          ${ui.tag(active ? 'Activo' : 'Cancelado', active ? 'dark' : 'muted')}
+          ${ui.tag(active ? 'Activa' : 'Saldada', active ? 'dark' : 'muted')}
           ${icon('chevronDown', 'accordion-chevron')}
         </button>
         <div class="contract-body" id="${bodyId}">
           <p class="contract-dates">
-            Inicio ${U.formatDateTime(contract.createdAt)}${active ? '' : ' · Cancelado ' + U.formatDateTime(contract.cancelledAt)}
+            Inicio ${U.formatDateTime(contract.createdAt)}${active ? '' : ' · Saldada ' + U.formatDateTime(contract.cancelledAt)}
           </p>
           ${movements.length ? `<ol class="mov-list">${movements.map(movementItem).join('')}</ol>` : ui.emptyState('history', 'Sin movimientos', '')}
         </div>
@@ -110,15 +110,15 @@
     if (!contracts.length) {
       return `
         <section class="block">
-          ${ui.sectionHead('Contratos')}
-          ${ui.emptyState('file', 'Sin contratos', 'Se creará un contrato automáticamente al registrar la primera deuda.')}
+          ${ui.sectionHead('Deudas')}
+          ${ui.emptyState('file', 'Sin deudas', 'Se abrirá una deuda automáticamente al registrar el primer concepto de deuda.')}
         </section>`;
     }
     /* Abierto por defecto: el contrato activo o, si no hay, el más reciente. */
     const openId = (D.getActiveContract(client) || contracts[0]).id;
     return `
       <section class="block">
-        ${ui.sectionHead('Contratos', ui.countPill(contracts.length))}
+        ${ui.sectionHead('Deudas', ui.countPill(contracts.length))}
         <ul class="contract-list">${contracts.map((c) => contractItem(c, c.id === openId)).join('')}</ul>
       </section>`;
   }
@@ -183,7 +183,7 @@
         ui.confirm({
           title: deactivate ? '¿Desactivar cliente?' : '¿Reactivar cliente?',
           message: deactivate
-            ? 'El cliente no se elimina: se conservan sus contratos y movimientos, pero no podrá registrar nuevas operaciones.'
+            ? 'El cliente no se elimina: se conservan sus deudas y movimientos, pero no podrá registrar nuevas operaciones.'
             : 'El cliente podrá volver a registrar movimientos.',
           confirmText: deactivate ? 'Desactivar' : 'Reactivar',
           icon: 'power'

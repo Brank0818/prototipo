@@ -64,7 +64,7 @@
               <span class="money-value">${U.formatMoney(s.totals.money)}</span>
             </div>
             <div class="kpi"><b>${s.debtors}</b><span>Clientes con deuda</span></div>
-            <div class="kpi"><b>${s.activeContracts}</b><span>Contratos activos</span></div>
+            <div class="kpi"><b>${s.activeContracts}</b><span>Deudas activas</span></div>
             <div class="kpi"><b>${s.activeClients}</b><span>Clientes activos</span></div>
           </div>
           <h3 class="sub-head">Balones pendientes</h3>
