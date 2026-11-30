@@ -3,12 +3,15 @@
  *
  * Estructura de datos:
  *   Cliente  { id, name, docType, docNumber, phone, address, status, createdAt, updatedAt, contracts[] }
- *   Contrato { id, code, status: 'activo' | 'cancelado', createdAt, createdBy, cancelledAt, cancelledBy, movements[] }
- *   Movimiento { id, date, responsible, responsibleId, notes, details[] }
+ *   Contrato { id, code, status: 'activo' | 'cancelado', createdAt, createdBy, cancelledAt, cancelledBy,
+ *              reopenedAt, reopenedBy, movements[] }
+ *   Movimiento { id, date, responsible, responsibleId, notes, details[], annulment }
+ *   Anulación { date, by, byId, reason }         -> null mientras el movimiento está vigente
  *   Detalle  { concept, amount }                 -> conceptos de dinero (amount en céntimos)
  *            { concept, cylinder, quantity }     -> conceptos de balones
  *
  * Los saldos NUNCA se guardan: se calculan sumando los detalles del historial.
+ * Los movimientos anulados se conservan en el historial pero no suman en los saldos.
  *   (+) deuda adquirida   (-) pago de dinero o entrega de balones
  */
 (function (App) {
@@ -66,10 +69,19 @@
     return balance;
   }
 
+  /* Movimientos que cuentan para los saldos (los anulados quedan fuera). */
+  function liveMovements(contract) {
+    return contract.movements.filter((m) => !m.annulment);
+  }
+
   function contractBalance(contract) {
     const balance = emptyBalance();
-    contract.movements.forEach((m) => addDetails(balance, m.details));
+    liveMovements(contract).forEach((m) => addDetails(balance, m.details));
     return balance;
+  }
+
+  function isNegativeBalance(balance) {
+    return balance.money < 0 || CYLINDER_IDS.some((id) => balance.cyl[id] < 0);
   }
 
   function cylinderTotal(balance) {
@@ -90,10 +102,10 @@
   }
 
   /* Situación resumida de un cliente para listados. */
-  /* Fecha del último movimiento del contrato (o su creación si aún no tiene). */
+  /* Fecha del último movimiento vigente del contrato (o su creación si no tiene ninguno). */
   function lastMovementDate(contract) {
     let last = contract.createdAt;
-    contract.movements.forEach((m) => { if (new Date(m.date) > new Date(last)) last = m.date; });
+    liveMovements(contract).forEach((m) => { if (new Date(m.date) > new Date(last)) last = m.date; });
     return last;
   }
 
@@ -198,6 +210,8 @@
       createdBy: user ? user.name : 'Sistema',
       cancelledAt: null,
       cancelledBy: null,
+      reopenedAt: null,
+      reopenedBy: null,
       movements: []
     };
     client.contracts.push(contract);
@@ -222,7 +236,8 @@
       responsible: user ? user.name : 'Sistema',
       responsibleId: user ? user.id : null,
       notes: input.notes || '',
-      details: input.details.map((d) => Object.assign({}, d))
+      details: input.details.map((d) => Object.assign({}, d)),
+      annulment: null
     };
     contract.movements.push(movement);
     buildAudit(st, {
@@ -246,6 +261,41 @@
       description: contract.code + ' · ' + client.name + ' · saldos en cero',
       user, date, clientId: client.id
     });
+  }
+
+  /* Vuelve a activar un contrato saldado (al anular un movimiento que lo había dejado en cero). */
+  function applyReopen(st, client, contract, user, date) {
+    contract.status = 'activo';
+    contract.cancelledAt = null;
+    contract.cancelledBy = null;
+    contract.reopenedAt = date;
+    contract.reopenedBy = user ? user.name : 'Sistema';
+    buildAudit(st, {
+      type: 'contrato',
+      action: 'Deuda reabierta',
+      description: contract.code + ' · ' + client.name + ' · por anulación de movimiento',
+      user, date, clientId: client.id
+    });
+  }
+
+  /*
+   * Marca el movimiento como anulado (nunca se borra). Después se recalculan los saldos:
+   * un contrato saldado que deja de estar en cero se reabre; uno activo que queda en cero se salda.
+   */
+  function applyAnnulment(st, client, contract, movement, reason, user, date) {
+    movement.annulment = { date, by: user ? user.name : 'Sistema', byId: user ? user.id : null, reason };
+    buildAudit(st, {
+      type: 'movimiento',
+      action: 'Movimiento anulado',
+      description: contract.code + ' · ' + client.name + ' · ' + reason,
+      user, date, clientId: client.id
+    });
+    const zero = isZeroBalance(contractBalance(contract));
+    const reopened = contract.status !== 'activo' && !zero;
+    const closed = contract.status === 'activo' && zero;
+    if (reopened) applyReopen(st, client, contract, user, date);
+    if (closed) applyCancel(st, client, contract, user, date);
+    return { contract, movement, reopened, closed };
   }
 
   function applyClientStatus(st, client, status, user, date) {
@@ -404,6 +454,75 @@
     return Object.assign({ ok: true }, result);
   }
 
+  /* ======================= Anulación de movimientos ======================= */
+
+  function findMovement(client, movementId) {
+    for (const contract of client.contracts) {
+      const movement = contract.movements.find((m) => m.id === movementId);
+      if (movement) return { contract, movement };
+    }
+    return null;
+  }
+
+  /*
+   * Recorre los movimientos en orden cronológico. Devuelve el saldo final y, si en algún
+   * momento un saldo quedara negativo, el movimiento donde ocurre.
+   */
+  function replayBalance(movements) {
+    const balance = emptyBalance();
+    const sorted = movements.slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+    for (const m of sorted) {
+      addDetails(balance, m.details);
+      if (isNegativeBalance(balance)) return { balance, breaksAt: m };
+    }
+    return { balance, breaksAt: null };
+  }
+
+  /* Comprueba si el movimiento puede anularse y qué le pasará a su deuda (sin guardar nada). */
+  function checkAnnulment(clientId, movementId) {
+    const client = getClient(clientId);
+    if (!client) return { ok: false, message: 'El cliente no existe.' };
+    if (client.status !== 'activo') return { ok: false, message: 'El cliente está desactivado. Reactívalo para anular movimientos.' };
+    const found = findMovement(client, movementId);
+    if (!found) return { ok: false, message: 'El movimiento no existe.' };
+    const { contract, movement } = found;
+    if (movement.annulment) return { ok: false, message: 'El movimiento ya está anulado.' };
+
+    /* Ningún saldo puede quedar negativo, tampoco en los movimientos posteriores al anulado. */
+    const replay = replayBalance(liveMovements(contract).filter((m) => m !== movement));
+    if (replay.breaksAt) {
+      return {
+        ok: false,
+        message: 'Sin este movimiento, el del ' + U.formatDateTime(replay.breaksAt.date) +
+          ' pagaría o devolvería más de lo adeudado. Anula primero ese movimiento.'
+      };
+    }
+
+    const zero = isZeroBalance(replay.balance);
+    const willReopen = contract.status !== 'activo' && !zero;
+    const willClose = contract.status === 'activo' && zero;
+    const active = getActiveContract(client);
+    if (willReopen && active) {
+      return {
+        ok: false,
+        message: 'Anularlo reabriría la deuda ' + contract.code + ', pero el cliente ya tiene la deuda activa ' + active.code +
+          '. Solo puede haber una deuda activa a la vez: salda ' + active.code + ' antes de corregir deudas anteriores.'
+      };
+    }
+    return { ok: true, client, contract, movement, balance: replay.balance, willReopen, willClose };
+  }
+
+  function annulMovement(clientId, movementId, reason) {
+    const text = String(reason || '').trim().replace(/\s+/g, ' ');
+    if (!text) return { ok: false, message: 'Indica el motivo de la anulación.' };
+    if (text.length > 300) return { ok: false, message: 'El motivo no puede superar 300 caracteres.' };
+    const check = checkAnnulment(clientId, movementId);
+    if (!check.ok) return check;
+    const result = applyAnnulment(state(), check.client, check.contract, check.movement, text, currentUser(), nowIso());
+    App.store.save();
+    return Object.assign({ ok: true }, result);
+  }
+
   /* ======================= Sesión ======================= */
 
   function login(username, password) {
@@ -456,7 +575,7 @@
     }
     const index = {};
     days.forEach((d, i) => { index[d.key] = i; });
-    state().clients.forEach((client) => client.contracts.forEach((contract) => contract.movements.forEach((m) => {
+    state().clients.forEach((client) => client.contracts.forEach((contract) => liveMovements(contract).forEach((m) => {
       const i = index[U.dayKey(m.date)];
       if (i === undefined) return;
       m.details.forEach((d) => {
@@ -476,9 +595,10 @@
     CYLINDERS, CYLINDER_IDS, CONCEPTS, CONCEPT_LIST, DOC_TYPES,
     emptyBalance, contractBalance, cylinderTotal, isZeroBalance, getActiveContract, clientBalance, clientSituation,
     getClient, groupedClients, searchClients,
-    buildClient, buildContract, applyMovement, applyCancel, applyClientStatus, buildAudit,
+    buildClient, buildContract, applyMovement, applyCancel, applyReopen, applyAnnulment, applyClientStatus, buildAudit,
     saveClient, setClientStatus,
     parseDetails, checkMovement, registerMovement,
+    liveMovements, checkAnnulment, annulMovement,
     login, logout, audit, lastMovementDate,
     summary
   };

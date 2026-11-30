@@ -20,6 +20,13 @@
     };
   }
 
+  /*
+   * Pasos de cada guion:
+   *   ['mov', fecha, detalles, notas]
+   *   ['annul', fecha, índice del movimiento dentro del guion (desde 0), motivo]
+   *   ['status', fecha, 'activo' | 'inactivo']
+   */
+
   /* Atajos para escribir los detalles. Importes en soles. */
   const debt = (soles) => ({ concept: 'deuda_dinero', amount: Math.round(soles * 100) });
   const pay = (soles) => ({ concept: 'pago_dinero', amount: Math.round(soles * 100) });
@@ -112,6 +119,7 @@
         steps: [
           ['mov', ago({ d: 9 }, 7, 30), [debt(260)], 'Consumo de 4 balones de 45 kg'],
           ['mov', ago({ d: 3 }, 12, 0), [debt(65)], ''],
+          ['annul', ago({ d: 3 }, 12, 25), 1, 'Registrado dos veces: ya estaba incluido en el consumo anterior'],
           ['mov', ago({ d: 2 }, 18, 0), [pay(80)], 'Yape']
         ]
       },
@@ -132,14 +140,18 @@
     /* Se convierten los guiones en eventos y se ejecutan en orden cronológico. */
     const events = [];
     scripts.forEach((script) => {
-      const ref = { client: null };
+      const ref = { client: null, movements: [] };
       events.push({ date: script.createdAt, run: () => { ref.client = D.buildClient(st, script.data, user, script.createdAt); } });
       script.steps.forEach((step) => {
         const [type, date] = step;
         events.push({
           date,
           run: () => {
-            if (type === 'mov') D.applyMovement(st, ref.client, { details: step[2], notes: step[3] }, user, date);
+            if (type === 'mov') ref.movements.push(D.applyMovement(st, ref.client, { details: step[2], notes: step[3] }, user, date));
+            if (type === 'annul') {
+              const r = ref.movements[step[2]];
+              D.applyAnnulment(st, ref.client, r.contract, r.movement, step[3], user, date);
+            }
             if (type === 'status') D.applyClientStatus(st, ref.client, step[2], user, date);
           }
         });
