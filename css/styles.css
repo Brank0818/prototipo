@@ -31,10 +31,10 @@
   --accent-ink: #15121f; /* texto sobre lavanda */
   --accent-soft: rgba(182, 168, 255, 0.14);
   --accent-line: rgba(182, 168, 255, 0.45);
-  --up: #3ecf6e; /* pagos / sin deuda */
-  --up-soft: rgba(62, 207, 110, 0.14);
-  --down: #f0464d; /* deuda / error */
-  --down-soft: rgba(240, 70, 77, 0.14);
+  --up: #f0464d; /* pagos / sin deuda */
+  --up-soft: rgba(240, 70, 77, 0.14);
+  --down: #3ecf6e; /* deuda / error */
+  --down-soft: rgba(62, 207, 110, 0.14);
 
   /* Tarjeta destacada (degradado violeta de "Liquid Staking Portfolio") */
   --hero: radial-gradient(120% 90% at 85% 110%, #5a46c9 0%, rgba(90, 70, 201, 0) 60%),
@@ -643,9 +643,7 @@ button {
   padding: 0 8px;
   display: inline-grid;
   place-items: center;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  color: var(--text);
   font-size: 12px;
   font-weight: 500;
 }
@@ -680,8 +678,8 @@ button {
   display: none;
 }
 .tag-debt {
-  background: var(--down-soft);
-  color: var(--down);
+  background: var(--surface-3);
+  color: var(--text-2);
 }
 .tag-muted {
   background: var(--surface-3);
@@ -727,7 +725,7 @@ button {
   border-color: var(--accent-line);
 }
 .btn-danger {
-  background: var(--down);
+  background: var(--up);
   color: #fff;
 }
 .btn-danger:hover {
@@ -824,7 +822,7 @@ button {
 .input.is-invalid,
 .has-error .input,
 .has-error .stepper {
-  border-color: var(--down);
+  border-color: var(--up);
   box-shadow: 0 0 0 3px var(--down-soft);
 }
 /* Nombre del cliente: siempre en mayúsculas */
@@ -877,7 +875,7 @@ button {
   align-items: flex-start;
   gap: 6px;
   font-size: 12.5px;
-  color: var(--down);
+  color: var(--up);
 }
 .field-error .ico {
   width: 15px;
@@ -892,14 +890,14 @@ button {
   margin: 6px 0 16px;
   border: 1px solid rgba(240, 70, 77, 0.4);
   border-radius: var(--r-md);
-  background: var(--down-soft);
+  background: var(--up-soft);
   font-size: 13.5px;
 }
 .form-alert .ico {
   width: 19px;
   height: 19px;
   margin-top: 1px;
-  color: var(--down);
+  color: var(--up);
 }
 .form-actions {
   display: grid;
@@ -1205,7 +1203,6 @@ button {
   flex-wrap: wrap;
   margin-top: auto;
   padding-top: 9px;
-  border-top: 1px dashed var(--line-2);
 }
 .cc-age {
   display: inline-flex;
@@ -1245,8 +1242,8 @@ button {
   display: grid;
   place-items: center;
   border-radius: 6px;
-  background: var(--down-soft);
-  color: var(--down);
+  background: var(--surface-2);
+  color: var(--text-2);
   font-weight: 500;
 }
 
@@ -1281,9 +1278,7 @@ button {
   padding: 0 8px;
   display: grid;
   place-items: center;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  color: var(--text);
   font-size: 12px;
   font-weight: 500;
 }
@@ -1345,7 +1340,7 @@ button {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--up);
+  background: var(--down);
   color: var(--bg);
 }
 .row-check .ico {
@@ -2029,8 +2024,8 @@ button {
   height: 13px;
 }
 .mov-annul:hover {
-  border-color: var(--down);
-  color: var(--down);
+  border-color: var(--up);
+  color: var(--up);
 }
 .mov.is-annulled .mov-lines,
 .mov.is-annulled .mov-notes {
@@ -2046,7 +2041,7 @@ button {
   margin-top: 10px;
   padding: 10px 14px;
   border-radius: var(--r-sm);
-  background: var(--down-soft);
+  background: var(--up-soft);
   color: var(--text-2);
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -2056,7 +2051,7 @@ button {
   width: 15px;
   height: 15px;
   margin-top: 2px;
-  color: var(--down);
+  color: var(--up);
 }
 .mov-reason {
   display: block;

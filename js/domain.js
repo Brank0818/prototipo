@@ -456,6 +456,15 @@
 
   /* ======================= Anulación de movimientos ======================= */
 
+  /* Último movimiento vigente (no anulado) del cliente, en cualquiera de sus deudas. Es el único que se puede anular. */
+  function lastLiveMovement(client) {
+    let last = null;
+    client.contracts.forEach((contract) => liveMovements(contract).forEach((m) => {
+      if (!last || new Date(m.date) >= new Date(last.date)) last = m;
+    }));
+    return last;
+  }
+
   function findMovement(client, movementId) {
     for (const contract of client.contracts) {
       const movement = contract.movements.find((m) => m.id === movementId);
@@ -487,6 +496,9 @@
     if (!found) return { ok: false, message: 'El movimiento no existe.' };
     const { contract, movement } = found;
     if (movement.annulment) return { ok: false, message: 'El movimiento ya está anulado.' };
+    if (movement !== lastLiveMovement(client)) {
+      return { ok: false, message: 'Solo se puede anular el último movimiento del cliente.' };
+    }
 
     /* Ningún saldo puede quedar negativo, tampoco en los movimientos posteriores al anulado. */
     const replay = replayBalance(liveMovements(contract).filter((m) => m !== movement));
@@ -598,7 +610,7 @@
     buildClient, buildContract, applyMovement, applyCancel, applyReopen, applyAnnulment, applyClientStatus, buildAudit,
     saveClient, setClientStatus,
     parseDetails, checkMovement, registerMovement,
-    liveMovements, checkAnnulment, annulMovement,
+    liveMovements, lastLiveMovement, checkAnnulment, annulMovement,
     login, logout, audit, lastMovementDate,
     summary
   };

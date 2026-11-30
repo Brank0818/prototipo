@@ -2,7 +2,7 @@
  * Detalle del cliente: resumen compacto de la deuda actual y contratos en acordeones,
  * cada uno con su historial de movimientos.
  * Ver datos, Editar y Desactivar están en el menú kebab.
- * Cada movimiento vigente puede anularse (con motivo); el anulado queda en el historial, tachado.
+ * Solo el último movimiento vigente del cliente puede anularse (con motivo); el anulado queda en el historial, tachado.
  */
 (function (App) {
   'use strict';
@@ -81,14 +81,14 @@
       </span></p>`;
   }
 
-  function movementItem(m, canAnnul) {
+  function movementItem(m, annulId) {
     const annulled = !!m.annulment;
     return `
       <li class="mov${annulled ? ' is-annulled' : ''}">
         <div class="mov-head">
           <span class="mov-date">${U.formatDateTime(m.date)}${annulled ? ' ' + ui.tag('Anulado', 'debt') : ''}</span>
           <span class="mov-meta">${icon('user')}<span>${esc(m.responsible)}</span>
-            ${canAnnul && !annulled ? `<button class="mov-annul" type="button" data-annul="${esc(m.id)}">${icon('ban')}<span>Anular</span></button>` : ''}
+            ${m.id === annulId ? `<button class="mov-annul" type="button" data-annul="${esc(m.id)}">${icon('ban')}<span>Anular</span></button>` : ''}
           </span>
         </div>
         <ul class="mov-lines">${m.details.map(detailLine).join('')}</ul>
@@ -104,7 +104,7 @@
     return parts.join(' · ');
   }
 
-  function contractItem(contract, open, canAnnul) {
+  function contractItem(contract, open, annulId) {
     const active = contract.status === 'activo';
     /* Activo: antigüedad en vivo desde el último movimiento. Cancelado: tiempo que estuvo vigente. */
     const age = active ? ui.since(D.lastMovementDate(contract)) : `<span>${esc(U.formatDuration(contract.createdAt, contract.cancelledAt))}</span>`;
@@ -120,7 +120,7 @@
         </button>
         <div class="contract-body" id="${bodyId}">
           <p class="contract-dates">${contractDates(contract, active)}</p>
-          ${movements.length ? `<ol class="mov-list">${movements.map((m) => movementItem(m, canAnnul)).join('')}</ol>` : ui.emptyState('history', 'Sin movimientos', '')}
+          ${movements.length ? `<ol class="mov-list">${movements.map((m) => movementItem(m, annulId)).join('')}</ol>` : ui.emptyState('history', 'Sin movimientos', '')}
         </div>
       </li>`;
   }
@@ -138,11 +138,13 @@
     const defaultId = (D.getActiveContract(client) || contracts[0]).id;
     const openIds = [defaultId, keepOpenId];
     keepOpenId = null;
-    const canAnnul = client.status === 'activo';
+    /* Solo el último movimiento vigente lleva el botón Anular (y solo si el cliente está activo). */
+    const last = client.status === 'activo' ? D.lastLiveMovement(client) : null;
+    const annulId = last ? last.id : null;
     return `
       <section class="block">
         ${ui.sectionHead('Deudas', ui.countPill(contracts.length))}
-        <ul class="contract-list">${contracts.map((c) => contractItem(c, openIds.indexOf(c.id) !== -1, canAnnul)).join('')}</ul>
+        <ul class="contract-list">${contracts.map((c) => contractItem(c, openIds.indexOf(c.id) !== -1, annulId)).join('')}</ul>
       </section>`;
   }
 
