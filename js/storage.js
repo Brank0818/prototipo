@@ -2,9 +2,9 @@
 (function (App) {
   'use strict';
 
-  const DATA_KEY = 'glp-control:data:v2';
+  const DATA_KEY = 'glp-control:data:v3';
   const SESSION_KEY = 'glp-control:session:v1';
-  const VERSION = 2; /* v2: cancelación automática de contratos */
+  const VERSION = 3; /* v2: cancelación automática de contratos · v3: anulación de movimientos y reapertura de deudas */
 
   function read(key) {
     try {
@@ -59,7 +59,8 @@
     VERSION,
     state: null,
     init() {
-      remove('glp-control:data:v1'); /* datos de la versión anterior */
+      remove('glp-control:data:v1'); /* datos de versiones anteriores */
+      remove('glp-control:data:v2');
       const data = read(DATA_KEY);
       if (data && data.version === VERSION && Array.isArray(data.clients)) {
         this.state = data;
