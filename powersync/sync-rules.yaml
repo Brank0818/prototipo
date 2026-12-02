@@ -1,0 +1,26 @@
+# Reglas de sincronización de PowerSync (qué tablas baja cada usuario al celular).
+# Revisa la sintaxis con la versión de PowerSync que uses antes de desplegarlas.
+#
+# La auditoría NO se sincroniza: el administrador la consulta con conexión
+# (los trabajadores no pueden verla).
+
+bucket_definitions:
+  # Datos de operación: todos los usuarios los necesitan para trabajar sin conexión.
+  operacion:
+    data:
+      - SELECT * FROM clientes
+      - SELECT * FROM contratos
+      - SELECT * FROM movimientos
+      - SELECT * FROM movimiento_detalles
+
+  # Cada trabajador ve las operaciones suyas que fueron rechazadas al sincronizar.
+  mis_rechazos:
+    parameters: SELECT request.user_id() AS usuario_id
+    data:
+      - SELECT * FROM rechazos_sync WHERE usuario_id = bucket.usuario_id
+
+  # El administrador ve todos los rechazos.
+  rechazos_admin:
+    parameters: SELECT id AS admin_id FROM perfiles WHERE id = request.user_id() AND rol = 'admin' AND activo = true
+    data:
+      - SELECT * FROM rechazos_sync
