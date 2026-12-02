@@ -31,14 +31,17 @@
   --accent-ink: #15121f; /* texto sobre lavanda */
   --accent-soft: rgba(182, 168, 255, 0.14);
   --accent-line: rgba(182, 168, 255, 0.45);
-  --up: #f0464d; /* pagos / sin deuda */
+  --up: #f0464d; /* rojo: pagos, sin deuda y errores */
   --up-soft: rgba(240, 70, 77, 0.14);
-  --down: #3ecf6e; /* deuda / error */
+  --down: #3ecf6e; /* verde: deuda */
   --down-soft: rgba(62, 207, 110, 0.14);
 
   /* Tarjeta destacada (degradado violeta de "Liquid Staking Portfolio") */
   --hero: radial-gradient(120% 90% at 85% 110%, #5a46c9 0%, rgba(90, 70, 201, 0) 60%),
     linear-gradient(180deg, #17151f 0%, #251f45 100%);
+  /* Versión atenuada para los saldos de dinero (detalle y resumen) */
+  --hero-soft: radial-gradient(120% 90% at 85% 120%, rgba(90, 70, 201, 0.38) 0%, rgba(90, 70, 201, 0) 60%),
+    linear-gradient(180deg, #16151c 0%, #1b1929 100%);
 
   /* Detalles que cambian con el tema */
   --nav-bg: rgba(19, 19, 26, 0.92);
@@ -656,8 +659,8 @@ button {
   height: 24px;
   padding: 0 10px;
   border-radius: 7px;
-  background: var(--up-soft);
-  color: var(--up);
+  background: var(--down-soft);
+  color: var(--down);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -723,13 +726,6 @@ button {
 .btn-secondary:hover {
   background: var(--surface-2);
   border-color: var(--accent-line);
-}
-.btn-danger {
-  background: var(--up);
-  color: #fff;
-}
-.btn-danger:hover {
-  filter: brightness(1.08);
 }
 .btn-dashed {
   width: 100%;
@@ -823,7 +819,7 @@ button {
 .has-error .input,
 .has-error .stepper {
   border-color: var(--up);
-  box-shadow: 0 0 0 3px var(--down-soft);
+  box-shadow: 0 0 0 3px var(--up-soft);
 }
 /* Nombre del cliente: siempre en mayúsculas */
 .input[name="name"] {
@@ -1711,8 +1707,8 @@ button {
   align-items: center;
   padding: 10px 16px;
   border-radius: var(--r-md);
-  border-color: rgba(182, 168, 255, 0.3);
-  background: var(--hero);
+  border-color: rgba(182, 168, 255, 0.18);
+  background: var(--hero-soft);
 }
 .balance-strip.is-zero .strip-money {
   background: var(--surface-2);
@@ -1997,14 +1993,8 @@ button {
 }
 
 /* Anulación de movimientos */
-.mov-date .tag {
-  height: 20px;
-  margin-left: 6px;
-  padding: 0 8px;
-  font-size: 11px;
-  vertical-align: 1px;
-}
-.mov-annul {
+/* Editar el último movimiento: botón discreto junto al responsable */
+.mov-edit {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2013,62 +2003,18 @@ button {
   padding: 0 9px;
   border: 1px solid var(--line-2);
   border-radius: 8px;
-  background: transparent;
   color: var(--text-2);
-  font: inherit;
   font-size: 12px;
-  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
 }
-.mov-annul .ico {
+.mov-edit .ico {
   width: 13px;
   height: 13px;
 }
-.mov-annul:hover {
-  border-color: var(--up);
-  color: var(--up);
+.mov-edit:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-2);
 }
-.mov.is-annulled .mov-lines,
-.mov.is-annulled .mov-notes {
-  opacity: 0.55;
-}
-.mov.is-annulled .mov-value {
-  color: var(--muted);
-  text-decoration: line-through;
-}
-.mov-annulment {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 10px 14px;
-  border-radius: var(--r-sm);
-  background: var(--up-soft);
-  color: var(--text-2);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.mov-annulment .ico {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  margin-top: 2px;
-  color: var(--up);
-}
-.mov-reason {
-  display: block;
-  margin-top: 2px;
-  color: var(--text);
-}
-.annul-when {
-  margin-bottom: 10px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.modal-field {
-  position: relative;
-  margin: 16px 0 0;
-  text-align: left;
-}
-
 /* ---------- Resumen ---------- */
 .summary-layout {
   display: grid;
@@ -2097,8 +2043,8 @@ button {
   gap: 6px;
   padding: 20px 22px;
   border-radius: var(--r-lg);
-  border: 1px solid rgba(182, 168, 255, 0.3);
-  background: var(--hero);
+  border: 1px solid rgba(182, 168, 255, 0.18);
+  background: var(--hero-soft);
 }
 .money-label {
   display: flex;
@@ -2634,8 +2580,8 @@ button {
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: var(--up-soft);
-  color: var(--up);
+  background: var(--down-soft);
+  color: var(--down);
 }
 .toast-ico .ico {
   width: 16px;
@@ -2751,13 +2697,16 @@ button {
   --accent-ink: #ffffff;
   --accent-soft: rgba(115, 96, 242, 0.1);
   --accent-line: rgba(115, 96, 242, 0.45);
-  --up: #1c9a4d;
-  --up-soft: rgba(28, 154, 77, 0.12);
-  --down: #d9363e;
-  --down-soft: rgba(217, 54, 62, 0.1);
+  /* Misma correspondencia que el tema oscuro: --up rojo, --down verde (tonos más oscuros para fondo claro) */
+  --up: #d9363e;
+  --up-soft: rgba(217, 54, 62, 0.1);
+  --down: #1c9a4d;
+  --down-soft: rgba(28, 154, 77, 0.12);
 
   --hero: radial-gradient(120% 90% at 85% 110%, rgba(115, 96, 242, 0.35) 0%, rgba(115, 96, 242, 0) 60%),
     linear-gradient(180deg, #ffffff 0%, #ece8ff 100%);
+  --hero-soft: radial-gradient(120% 90% at 85% 120%, rgba(115, 96, 242, 0.14) 0%, rgba(115, 96, 242, 0) 60%),
+    linear-gradient(180deg, #ffffff 0%, #f6f4ff 100%);
 
   --nav-bg: rgba(255, 255, 255, 0.92);
   --ghost: rgba(115, 96, 242, 0.06);

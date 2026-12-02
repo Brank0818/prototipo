@@ -27,7 +27,6 @@
     cylinder: '<path d="M9 5.5V3.8c0-.7.5-1.3 1.2-1.3h3.6c.7 0 1.2.6 1.2 1.3v1.7"/><rect x="5.5" y="5.5" width="13" height="15.5" rx="5"/><path d="M5.5 11h13"/><path d="M5.5 15.5h13"/>',
     cash: '<rect x="2.5" y="6" width="19" height="12" rx="3"/><circle cx="12" cy="12" r="2.7"/><path d="M6 9.5v.01"/><path d="M18 14.5v.01"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-    ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
     trash: '<path d="M4.5 7h15"/><path d="M10 3.8h4"/><path d="M6.8 7l.9 12.2c.1.8.7 1.3 1.5 1.3h5.6c.8 0 1.4-.5 1.5-1.3L17.2 7"/><path d="M10.2 11v5.5"/><path d="M13.8 11v5.5"/>',
     logout: '<path d="M10 4H7a2.5 2.5 0 00-2.5 2.5v11A2.5 2.5 0 007 20h3"/><path d="M15 8l4 4-4 4"/><path d="M19 12H9.5"/>',
     power: '<path d="M12 3.5v7.5"/><path d="M7.2 6.6a7.5 7.5 0 109.6 0"/>',

@@ -195,21 +195,7 @@
     if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
   }
 
-  /*
-   * opts: { title, message, body (HTML ya escapado), confirmText, cancelText, icon, alertOnly, danger,
-   *         field: { label, placeholder, maxlength, required, requiredMessage } }
-   * -> Promise<boolean>; con field, Promise<string> al aceptar (texto sin espacios sobrantes) o false.
-   */
-  function modalField(field) {
-    return `
-      <div class="field modal-field">
-        <label class="field-label" for="modal-input">${esc(field.label)}${field.required ? '' : '<em>Opcional</em>'}</label>
-        <textarea class="input textarea" id="modal-input" data-modal-input rows="3" maxlength="${field.maxlength || 300}"
-          placeholder="${esc(field.placeholder || '')}"></textarea>
-        ${fieldError('')}
-      </div>`;
-  }
-
+  /* opts: { title, message, body (HTML ya escapado), confirmText, cancelText, icon, alertOnly } -> Promise<boolean> */
   function modal(opts) {
     closeModal(false);
     lastFocus = document.activeElement;
@@ -221,49 +207,26 @@
           <h2 class="modal-title" id="modal-title">${esc(opts.title)}</h2>
           ${opts.message ? `<p class="modal-text">${esc(opts.message)}</p>` : ''}
           ${opts.body ? `<div class="modal-body">${opts.body}</div>` : ''}
-          ${opts.field ? modalField(opts.field) : ''}
           <div class="modal-actions${opts.alertOnly ? ' single' : ''}">
             ${opts.alertOnly ? '' : `<button class="btn btn-secondary" type="button" data-modal-cancel>${esc(opts.cancelText || 'Cancelar')}</button>`}
-            <button class="btn ${opts.danger ? 'btn-danger' : 'btn-primary'}" type="button" data-modal-ok>${esc(opts.confirmText || 'Aceptar')}</button>
+            <button class="btn btn-primary" type="button" data-modal-ok>${esc(opts.confirmText || 'Aceptar')}</button>
           </div>
         </div>
       </div>`;
     document.body.classList.add('has-modal');
     const backdrop = root.querySelector('.modal-backdrop');
-    const input = root.querySelector('[data-modal-input]');
-    const accept = () => {
-      if (!input) { closeModal(true); return; }
-      const value = input.value.trim().replace(/\s+/g, ' ');
-      if (opts.field.required && !value) {
-        const err = input.parentElement.querySelector('.field-error');
-        err.querySelector('span').textContent = opts.field.requiredMessage || 'Completa este campo.';
-        err.hidden = false;
-        input.classList.add('is-invalid');
-        input.focus();
-        return;
-      }
-      closeModal(value);
-    };
-    if (input) {
-      input.addEventListener('input', () => {
-        input.classList.remove('is-invalid');
-        input.parentElement.querySelector('.field-error').hidden = true;
-      });
-    }
     backdrop.addEventListener('click', (e) => {
-      if (e.target.closest('[data-modal-ok]')) accept();
+      if (e.target.closest('[data-modal-ok]')) closeModal(true);
       else if (e.target.closest('[data-modal-cancel]') || e.target === backdrop) closeModal(false);
     });
     requestAnimationFrame(() => {
       backdrop.classList.add('is-visible');
-      (input || root.querySelector('[data-modal-ok]')).focus();
+      root.querySelector('[data-modal-ok]').focus();
     });
     return new Promise((resolve) => { modalResolve = resolve; });
   }
 
   function confirm(opts) { return modal(opts).then(Boolean); }
-  /* Pide un texto al usuario: resuelve con el texto o null si cancela. */
-  function prompt(opts) { return modal(opts).then((v) => (typeof v === 'string' ? v : null)); }
   function alert(opts) { return modal(Object.assign({ alertOnly: true, icon: 'alert', confirmText: 'Entendido' }, opts)); }
 
   /* ---------- Menú kebab (delegación global, se configura una vez) ---------- */
@@ -303,7 +266,7 @@
 
   App.ui = {
     layout, topbar, bottomNav, sectionHead, countPill, tag, emptyState, cylinderChips, since, fieldError,
-    toast, modal, confirm, prompt, alert, closeModal, closeMenus, initGlobalHandlers,
+    toast, modal, confirm, alert, closeModal, closeMenus, initGlobalHandlers,
     getTheme, setTheme, applyTheme
   };
 })(window.App);

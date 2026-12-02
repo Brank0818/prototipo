@@ -8,6 +8,7 @@
     { pattern: /^\/clientes\/nuevo$/, view: 'clientForm' },
     { pattern: /^\/clientes\/([^/]+)\/editar$/, view: 'clientForm', keys: ['id'] },
     { pattern: /^\/clientes\/([^/]+)\/movimiento$/, view: 'movement', keys: ['id'] },
+    { pattern: /^\/clientes\/([^/]+)\/movimiento\/([^/]+)$/, view: 'movement', keys: ['id', 'movementId'] },
     { pattern: /^\/clientes\/([^/]+)$/, view: 'detail', keys: ['id'] },
     { pattern: /^\/resumen$/, view: 'summary' },
     { pattern: /^\/auditoria$/, view: 'audit' },

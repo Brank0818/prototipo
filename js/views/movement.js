@@ -1,4 +1,8 @@
-/* Registro de movimientos: varios conceptos (dinero y balones) en una sola operación. */
+/*
+ * Registro de movimientos: varios conceptos (dinero y balones) en una sola operación.
+ * Con #/clientes/:id/movimiento/:movementId el mismo formulario modifica el último movimiento
+ * del cliente; la modificación no se señala en pantalla, solo queda en la auditoría.
+ */
 (function (App) {
   'use strict';
 
@@ -17,6 +21,21 @@
   function newRow(concept) {
     keySeq += 1;
     return { key: 'r' + keySeq, concept, amount: '', cylinder: '', quantity: '' };
+  }
+
+  /* Fila del formulario a partir de un concepto ya guardado (al modificar). */
+  function rowFromDetail(d) {
+    const row = newRow(d.concept);
+    if (D.CONCEPTS[d.concept].kind === 'money') row.amount = (d.amount / 100).toFixed(2);
+    else { row.cylinder = d.cylinder; row.quantity = String(d.quantity); }
+    return row;
+  }
+
+  /* Movimiento que se va a modificar: solo si existe y es el último del cliente. */
+  function editTarget(client, movementId) {
+    if (!movementId) return null;
+    const found = D.findMovement(client, movementId);
+    return found && found.movement === D.lastMovement(client) ? found : null;
   }
 
   function conceptTile(row, concept) {
@@ -91,10 +110,11 @@
       </div>`;
   }
 
-  function banner(client) {
+  function banner(client, target) {
     const active = D.getActiveContract(client);
-    let sub = 'Sin deuda activa · se abrirá una al registrar un concepto de deuda';
+    let sub = 'Sin deuda activa';
     if (active) sub = 'Deuda ' + active.code + ' · desde ' + U.formatDate(active.createdAt);
+    if (target) sub = 'Deuda ' + target.contract.code + ' · movimiento del ' + U.formatDateTime(target.movement.date);
     if (client.status !== 'activo') sub = 'Cliente desactivado';
     return `
       <section class="client-banner">
@@ -111,34 +131,40 @@
     const client = D.getClient(params.id);
     if (!client) return null;
 
+    const editing = !!params.movementId;
+    const target = editTarget(client, params.movementId);
     let body;
-    if (client.status !== 'activo') {
+    if (editing && client.status === 'activo' && !target) {
+      body = banner(client) + ui.emptyState('alert', 'No se puede modificar',
+        'Solo se puede modificar el último movimiento del cliente.',
+        `<a class="btn btn-primary" href="#/clientes/${esc(client.id)}">Ver detalle</a>`);
+    } else if (client.status !== 'activo') {
       body = banner(client) + ui.emptyState('power', 'Cliente desactivado',
         'No se pueden registrar movimientos para clientes desactivados. Puedes reactivarlo desde su detalle.',
         `<a class="btn btn-primary" href="#/clientes/${esc(client.id)}">Ver detalle</a>`);
     } else {
       body = `
-        ${banner(client)}
+        ${banner(client, target)}
         <form id="movement-form" novalidate>
-          ${ui.sectionHead('Nuevo movimiento')}
+          ${ui.sectionHead(target ? 'Modificar movimiento' : 'Nuevo movimiento')}
           <div id="detail-list" class="detail-list"></div>
           <button type="button" class="btn btn-dashed" data-add>${icon('plus')}<span>Agregar concepto</span></button>
 
           <label class="field notes-field">
             <span class="field-label">Observaciones <em>Opcional</em></span>
-            <textarea class="input textarea" name="notes" rows="2" maxlength="300"></textarea>
+            <textarea class="input textarea" name="notes" rows="2" maxlength="300">${target ? esc(target.movement.notes) : ''}</textarea>
           </label>
 
           <div class="form-alert" role="alert" hidden>${icon('alert')}<span></span></div>
 
           <div class="form-actions">
             <a class="btn btn-secondary" href="#/clientes/${esc(client.id)}">Cancelar</a>
-            <button class="btn btn-primary" type="submit">${icon('check')}<span>Guardar movimiento</span></button>
+            <button class="btn btn-primary" type="submit">${icon('check')}<span>${target ? 'Guardar cambios' : 'Guardar movimiento'}</span></button>
           </div>
         </form>`;
     }
 
-    return ui.layout({ title: 'Nuevo movimiento', back: '#/clientes/' + esc(client.id), body, narrow: true });
+    return ui.layout({ title: editing ? 'Modificar movimiento' : 'Nuevo movimiento', back: '#/clientes/' + esc(client.id), body, narrow: true });
   }
 
   function mount(root, params) {
@@ -146,7 +172,8 @@
     if (!form) return;
     const list = form.querySelector('#detail-list');
     const alertBox = form.querySelector('.form-alert');
-    rows = [newRow('deuda_dinero')];
+    const target = editTarget(D.getClient(params.id), params.movementId);
+    rows = target ? target.movement.details.map(rowFromDetail) : [newRow('deuda_dinero')];
 
     const draw = () => { list.innerHTML = rows.map(rowCard).join(''); };
     const findRow = (el) => {
@@ -222,6 +249,21 @@
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const input = { rows: rows.map((r) => ({ concept: r.concept, amount: r.amount, cylinder: r.cylinder, quantity: r.quantity })), notes: form.notes.value };
+      const back = '#/clientes/' + encodeURIComponent(params.id);
+
+      /* Modificación: se guarda directamente y se vuelve al detalle, sin avisos (solo consta en la auditoría). */
+      if (target) {
+        const result = D.editMovement(params.id, target.movement.id, input);
+        showRowErrors(result.rowErrors);
+        if (!result.ok) {
+          showAlert(result.message);
+          (list.querySelector('.has-error') || alertBox).scrollIntoView({ block: 'center', behavior: 'smooth' });
+          return;
+        }
+        location.hash = back;
+        return;
+      }
+
       const check = D.checkMovement(params.id, input);
       showRowErrors(check.rowErrors);
       if (!check.ok) {
@@ -248,7 +290,7 @@
         else if (result.created) message += ' · nueva deuda ' + result.contract.code;
         ui.toast(message);
         /* Tras guardar se abre el detalle del cliente, con el movimiento ya en su historial. */
-        location.hash = '#/clientes/' + encodeURIComponent(params.id);
+        location.hash = back;
       });
     });
   }

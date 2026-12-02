@@ -2,7 +2,7 @@
  * Detalle del cliente: resumen compacto de la deuda actual y contratos en acordeones,
  * cada uno con su historial de movimientos.
  * Ver datos, Editar y Desactivar están en el menú kebab.
- * Solo el último movimiento vigente del cliente puede anularse (con motivo); el anulado queda en el historial, tachado.
+ * Solo el último movimiento del cliente puede modificarse (botón Editar); la modificación solo consta en la auditoría.
  */
 (function (App) {
   'use strict';
@@ -13,9 +13,6 @@
   const icon = App.icon;
   const esc = U.escapeHtml;
   App.views = App.views || {};
-
-  /* Deuda que debe seguir abierta en el próximo render (tras anular un movimiento). */
-  let keepOpenId = null;
 
   function docLabel(client) {
     if (!client.docType || !client.docNumber) return '';
@@ -32,7 +29,7 @@
     const meta = [docLabel(client), client.phone].filter(Boolean).map((v) => `<span>${esc(v)}</span>`).join(' · ');
     const status = inactive
       ? ui.tag('Inactivo', 'muted')
-      : ui.tag(situation.hasDebt ? 'Con deuda' : 'Sin deuda', situation.hasDebt ? 'dark' : '');
+      : ui.tag(situation.hasDebt ? 'Con deuda' : 'Sin deuda', situation.hasDebt ? 'dark' : 'muted');
 
     return `
       <section class="debt-summary">
@@ -45,8 +42,7 @@
         </div>
         <div class="balance-strip${situation.hasDebt ? '' : ' is-zero'}">
           <div class="strip-item strip-money">
-            <span class="strip-label">Saldo de dinero</span>
-            <b>${U.formatMoney(b.money)}</b>
+            <b aria-label="Saldo de dinero ${U.formatMoney(b.money)}">${U.formatMoney(b.money)}</b>
           </div>
           ${D.CYLINDERS.map((c) => `
             <div class="strip-item${b.cyl[c.id] === 0 ? ' is-zero' : ''}">
@@ -74,37 +70,28 @@
       </li>`;
   }
 
-  function annulmentNote(a) {
+  /* editHref: enlace de modificación, solo para el último movimiento del cliente. */
+  function movementItem(m, editHref) {
     return `
-      <p class="mov-annulment">${icon('ban')}<span>
-        Anulado el ${U.formatDateTime(a.date)} por ${esc(a.by)}<span class="mov-reason">${esc(a.reason)}</span>
-      </span></p>`;
-  }
-
-  function movementItem(m, annulId) {
-    const annulled = !!m.annulment;
-    return `
-      <li class="mov${annulled ? ' is-annulled' : ''}">
+      <li class="mov">
         <div class="mov-head">
-          <span class="mov-date">${U.formatDateTime(m.date)}${annulled ? ' ' + ui.tag('Anulado', 'debt') : ''}</span>
+          <span class="mov-date">${U.formatDateTime(m.date)}</span>
           <span class="mov-meta">${icon('user')}<span>${esc(m.responsible)}</span>
-            ${m.id === annulId ? `<button class="mov-annul" type="button" data-annul="${esc(m.id)}">${icon('ban')}<span>Anular</span></button>` : ''}
+            ${editHref ? `<a class="mov-edit" href="${editHref}">${icon('pencil')}<span>Editar</span></a>` : ''}
           </span>
         </div>
         <ul class="mov-lines">${m.details.map(detailLine).join('')}</ul>
         ${m.notes ? `<p class="mov-notes">${icon('note')}<span>${esc(m.notes)}</span></p>` : ''}
-        ${annulled ? annulmentNote(m.annulment) : ''}
       </li>`;
   }
 
   function contractDates(contract, active) {
     const parts = ['Inicio ' + U.formatDateTime(contract.createdAt)];
-    if (contract.reopenedAt) parts.push('Reabierta ' + U.formatDateTime(contract.reopenedAt));
     if (!active) parts.push('Saldada ' + U.formatDateTime(contract.cancelledAt));
     return parts.join(' · ');
   }
 
-  function contractItem(contract, open, annulId) {
+  function contractItem(contract, open, editId, clientId) {
     const active = contract.status === 'activo';
     /* Activo: antigüedad en vivo desde el último movimiento. Cancelado: tiempo que estuvo vigente. */
     const age = active ? ui.since(D.lastMovementDate(contract)) : `<span>${esc(U.formatDuration(contract.createdAt, contract.cancelledAt))}</span>`;
@@ -120,7 +107,7 @@
         </button>
         <div class="contract-body" id="${bodyId}">
           <p class="contract-dates">${contractDates(contract, active)}</p>
-          ${movements.length ? `<ol class="mov-list">${movements.map((m) => movementItem(m, annulId)).join('')}</ol>` : ui.emptyState('history', 'Sin movimientos', '')}
+          ${movements.length ? `<ol class="mov-list">${movements.map((m) => movementItem(m, m.id === editId ? '#/clientes/' + esc(clientId) + '/movimiento/' + esc(m.id) : '')).join('')}</ol>` : ui.emptyState('history', 'Sin movimientos', '')}
         </div>
       </li>`;
   }
@@ -131,20 +118,18 @@
       return `
         <section class="block">
           ${ui.sectionHead('Deudas')}
-          ${ui.emptyState('file', 'Sin deudas', 'Se abrirá una deuda automáticamente al registrar el primer concepto de deuda.')}
+          ${ui.emptyState('file', 'Sin deudas', '')}
         </section>`;
     }
     /* Abierto por defecto: el contrato activo o, si no hay, el más reciente. */
     const defaultId = (D.getActiveContract(client) || contracts[0]).id;
-    const openIds = [defaultId, keepOpenId];
-    keepOpenId = null;
-    /* Solo el último movimiento vigente lleva el botón Anular (y solo si el cliente está activo). */
-    const last = client.status === 'activo' ? D.lastLiveMovement(client) : null;
-    const annulId = last ? last.id : null;
+    /* Solo el último movimiento lleva el botón Editar (y solo si el cliente está activo). */
+    const last = client.status === 'activo' ? D.lastMovement(client) : null;
+    const editId = last ? last.id : null;
     return `
       <section class="block">
         ${ui.sectionHead('Deudas', ui.countPill(contracts.length))}
-        <ul class="contract-list">${contracts.map((c) => contractItem(c, openIds.indexOf(c.id) !== -1, annulId)).join('')}</ul>
+        <ul class="contract-list">${contracts.map((c) => contractItem(c, c.id === defaultId, editId, client.id)).join('')}</ul>
       </section>`;
   }
 
@@ -163,36 +148,6 @@
         ${rows.map(([ic, label, value]) => `
           <li><span class="info-ico">${icon(ic)}</span><span class="info-label">${label}</span><span class="info-value">${esc(value)}</span></li>`).join('')}
       </ul>`;
-  }
-
-  /* ---------- Anulación de movimientos ---------- */
-
-  function annulMovement(clientId, movementId) {
-    const check = D.checkAnnulment(clientId, movementId);
-    if (!check.ok) { ui.alert({ title: 'No se puede anular', message: check.message }); return; }
-    const code = check.contract.code;
-    let effect = 'El movimiento quedará en el historial marcado como anulado y dejará de contar en los saldos.';
-    if (check.willReopen) effect += ' La deuda ' + code + ' está saldada: se reabrirá con el saldo resultante.';
-    if (check.willClose) effect += ' Los saldos de ' + code + ' quedarán en cero y la deuda pasará a «Saldada».';
-    ui.prompt({
-      title: '¿Anular movimiento?',
-      message: effect,
-      body: `
-        <p class="annul-when">${esc(code)} · ${U.formatDateTime(check.movement.date)}</p>
-        <ul class="mov-lines">${check.movement.details.map(detailLine).join('')}</ul>`,
-      icon: 'ban',
-      danger: true,
-      confirmText: 'Anular',
-      field: { label: 'Motivo', placeholder: 'Ej.: importe registrado por error', required: true, requiredMessage: 'Indica el motivo de la anulación.' }
-    }).then((reason) => {
-      if (reason === null) return;
-      const result = D.annulMovement(clientId, movementId, reason);
-      if (!result.ok) { ui.alert({ title: 'No se pudo anular', message: result.message }); return; }
-      keepOpenId = result.contract.id;
-      ui.toast(result.reopened ? 'Movimiento anulado · deuda reabierta'
-        : result.closed ? 'Movimiento anulado · deuda saldada' : 'Movimiento anulado');
-      App.router.render();
-    });
   }
 
   function render(params) {
@@ -225,9 +180,6 @@
         head.setAttribute('aria-expanded', String(open));
         return;
       }
-
-      const annul = e.target.closest('[data-annul]');
-      if (annul) { annulMovement(params.id, annul.dataset.annul); return; }
 
       const client = D.getClient(params.id);
 
