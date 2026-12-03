@@ -4,11 +4,34 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-GLP Control: frontend-only prototype for an LPG (GLP) distributor to track what each customer owes, both money (soles) and borrowed gas cylinders ("balones" of 5, 10 and 45 kg). UI text, comments and identifiers for domain concepts are in Spanish; keep that convention.
+GLP Control: app for an LPG (GLP) distributor to track what each customer owes, both money (soles) and borrowed gas cylinders ("balones" of 5, 10 and 45 kg). UI text, comments and identifiers for domain concepts are in Spanish; keep that convention.
 
-Plain HTML/CSS/JavaScript: no frameworks, no build step, no package manager, no tests, no linter. Data lives in `localStorage`.
+Two generations live in this repo:
 
-## Running
+- **Android version** (current): `app/` (Flutter, Android only), `servidor/` (Dart API on shelf + PostgreSQL via `package:postgres` 3.x), `paquetes/glp_dominio/` (pure Dart business rules shared by both). See "Android version" below.
+- **Web prototype** (original reference): root `index.html`, `css/`, `js/`. Plain HTML/CSS/JavaScript: no frameworks, no build step, no package manager, no tests, no linter. Data lives in `localStorage`. The sections "Running" and "Architecture" describe it.
+
+The business rules section applies to both; when a rule changes, change it in `paquetes/glp_dominio/lib/src/reglas.dart` (and in `js/domain.js` if the prototype must follow).
+
+## Android version
+
+Commands (Flutter 3.50 / Dart 3.14; Flutter now imports Material from `package:material_ui/material_ui.dart`):
+
+```bash
+cd paquetes/glp_dominio && dart test                      # domain rules
+cd servidor && DATABASE_URL_PRUEBAS='postgresql://postgres@127.0.0.1:5432/glp_pruebas?sslmode=disable' dart test   # drops and recreates that DB
+cd servidor && DATABASE_URL=... ADMIN_CLAVE=1234 dart run bin/sembrar.dart && DATABASE_URL=... dart run bin/servidor.dart
+cd app && flutter analyze && flutter test                  # widget tests, no server
+cd app && GLP_SERVIDOR_PRUEBAS=http://127.0.0.1:8080 flutter test test/sincronizacion_test.dart   # needs a freshly seeded server
+cd app && flutter build apk --dart-define=GLP_SERVIDOR=https://...
+```
+
+- **Domain** (`glp_dominio`): models with `toJson`/`fromJson` (snake_case Spanish keys), `comprobarMovimiento`/`aplicarMovimiento`, `comprobarEdicion`/`aplicarEdicion`, `comprobarLimites`, `validarCliente`, `leerFilas`, formatting (`formatoSoles`, `antiguedad`). Same messages as `js/domain.js`. Both the app and the server call these; never duplicate a rule elsewhere.
+- **Server**: every write runs in a transaction that locks the client row (`cargar(..., bloquear: true)`), checks with the domain, writes, audits (`auditar`) and ends with `marcarCambio` (advisory lock + new `clientes.version`, so `/sync?desde=` never skips a commit). Offline-capable operations (`crear_cliente`, `registrar_movimiento`) only enter through `POST /sync/operaciones`, are idempotent by the device-generated id (table `operaciones`) and never throw business errors: they come back `rechazada` with a `motivo`, plus notifications. Edits are separate online-only endpoints. Admin-only routes call `actor.exigirAdmin()`. Schema changes go in a new `migraciones/NNN_*.sql` (applied at startup, never edit an applied one). With `package:postgres` use typed params: `@id:uuid`, `@ids:_uuid`, `@x:boolean`, `@f:timestamptz`.
+- **App**: `EstadoApp` (one `ChangeNotifier`, via `provider`) holds the session and the visible data = server copy (SQLite, JSON per client) + pending queue replayed with the domain (`_reconstruir`; ops already in the copy are skipped by id). `sincronizar()` pushes the queue, pulls by cursor, then deletes sent ops, then downloads notifications and shows new ones with `flutter_local_notifications`. Online-only actions go through `enLineaObligatorio` and first require the client's queue to be empty. A 401 expires the session but keeps the queue. Token in `flutter_secure_storage`.
+- Widget tests run at phone widths and fail on any `RenderFlex` overflow; keep text in rows `Flexible`/`FittedBox`.
+
+## Running (web prototype)
 
 ```bash
 python3 -m http.server 8000   # then open http://localhost:8000
@@ -16,7 +39,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 Opening `index.html` via `file://` must also keep working. Test login: `admin` / `1234`.
 
-## Architecture
+## Architecture (web prototype)
 
 - **Classic scripts, no ES modules** (required for `file://`). Every file is an IIFE `(function (App) { ... })(window.App)` that attaches to the global `App` namespace: `App.utils`, `App.icon`, `App.domain`, `App.store`/`App.session`, `App.seed`, `App.ui`, `App.views.*`, `App.router`. Load order is fixed by the `<script>` tags in `index.html`; a new file must be added there, after its dependencies and before `js/app.js`.
 - **Router** (`js/app.js`): hash routes (`#/clientes/:id/movimiento`, etc.) map to entries in `App.views`. On each `hashchange` the whole screen is re-rendered: `root.innerHTML = view.render(params)`, then `view.mount(root, params)` attaches event listeners. Views without the `public` flag redirect to login; `chromeless` hides the top/bottom bars.

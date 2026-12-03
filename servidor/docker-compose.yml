@@ -1,0 +1,37 @@
+# PostgreSQL + API de GLP Control.
+#   docker compose up -d --build                       (desde la carpeta servidor/)
+#   docker compose run --rm api /app/sembrar           (datos de demostración, opcional)
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: glp
+      POSTGRES_USER: glp
+      POSTGRES_PASSWORD: ${DB_CLAVE:-glp_cambiar}
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glp -d glp"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: servidor/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://glp:${DB_CLAVE:-glp_cambiar}@db:5432/glp?sslmode=disable
+      ADMIN_USUARIO: admin
+      ADMIN_CLAVE: ${ADMIN_CLAVE:-1234}
+      ADMIN_NOMBRE: Carlos Ramírez
+      DIAS_DEUDA_ANTIGUA: 30
+    ports:
+      - "8080:8080"
+
+volumes:
+  datos:
