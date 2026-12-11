@@ -7,6 +7,7 @@ import 'package:glp_control/datos/estado.dart';
 import 'package:glp_control/datos/servicios.dart';
 import 'package:glp_control/pantallas/inicio.dart';
 import 'package:glp_control/tema.dart';
+import 'package:glp_control/widgets/comunes.dart';
 import 'package:glp_dominio/glp_dominio.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,7 +56,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('ROSA QUISPE'), findsOneWidget);
     expect(find.text('S/ 120.00'), findsOneWidget);
-    expect(find.textContaining('Sin conexión'), findsOneWidget);
+    expect(find.textContaining('Sin conexión'), findsNothing); // sin nada por enviar no hay aviso
 
     await t.tap(find.text('ROSA QUISPE'));
     await t.pumpAndSettle();
@@ -65,13 +66,16 @@ void main() {
     // Pago mayor que la deuda: no se permite.
     await t.tap(find.text('Pago efectivo'));
     await t.pump();
-    await t.enterText(find.widgetWithText(TextField, 'Importe'), '150');
-    await t.tap(find.text('Guardar'));
+    final importe = find.descendant(of: find.widgetWithText(Campo, 'Importe'), matching: find.byType(TextField));
+    await t.enterText(importe, '150');
+    await t.tap(find.text('Guardar movimiento'));
     await t.pumpAndSettle();
-    expect(find.textContaining('supera la deuda de dinero'), findsOneWidget);
+    expect(find.textContaining('supera la deuda de dinero'), findsOneWidget); // en ventana emergente
+    await t.tap(find.text('Entendido'));
+    await t.pumpAndSettle();
 
-    await t.enterText(find.widgetWithText(TextField, 'Importe'), '50');
-    await t.tap(find.text('Guardar'));
+    await t.enterText(importe, '50');
+    await t.tap(find.text('Guardar movimiento'));
     await t.pumpAndSettle();
     expect(find.text('¿Registrar movimiento?'), findsOneWidget);
     await t.runAsync(() async {
@@ -102,6 +106,9 @@ void main() {
     await t.pumpWidget(app(e));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull, reason: 'Lista de clientes');
+    // Como en la web, la lista pasa por debajo de la barra inferior flotante: se desplaza antes de tocar.
+    await t.drag(find.byType(ListView).first, const Offset(0, -400));
+    await t.pumpAndSettle();
     await t.tap(find.text('RESTAURANTE EL BUEN SABOR S.A.C.'));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull, reason: 'Detalle del cliente');

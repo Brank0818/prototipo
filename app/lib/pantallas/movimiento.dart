@@ -6,8 +6,9 @@ import 'package:provider/provider.dart';
 import '../datos/estado.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import 'detalle_cliente.dart';
 
-/// Registro de movimientos con varios conceptos (dinero y balones).
+/// Registro de movimientos con varios conceptos (dinero y balones), como `js/views/movement.js`.
 /// Con [movimientoId] modifica el último movimiento del cliente (solo con conexión);
 /// la modificación no se señala en pantalla, solo queda en la auditoría.
 class PantallaMovimiento extends StatefulWidget {
@@ -36,7 +37,6 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
   final _notas = TextEditingController();
   var _filas = <_Fila>[];
   var _errores = <Map<String, String>>[];
-  String? _alerta;
   var _guardando = false;
   Ubicacion? _objetivo;
 
@@ -57,15 +57,24 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
     if (_filas.isEmpty) _filas = [_Fila(FilaMovimiento())];
   }
 
+  void _verDetalle() {
+    Navigator.of(context)
+      ..popUntil((r) => r.isFirst)
+      ..push(MaterialPageRoute(builder: (_) => PantallaDetalleCliente(widget.clienteId)));
+  }
+
+  /// Los errores del formulario se muestran en una ventana emergente.
+  Future<void> _mostrarError(String mensaje) async {
+    if (mounted) await alerta(context, titulo: 'No se pudo guardar', mensaje: mensaje, icono: Ic.alert);
+  }
+
   Future<void> _guardar() async {
     final e = context.read<EstadoApp>();
     final leidas = leerFilas([for (final f in _filas) f.leer()]);
-    setState(() {
-      _errores = leidas.errores;
-      _alerta = null;
-    });
+    setState(() => _errores = leidas.errores);
     if (!leidas.ok) {
-      setState(() => _alerta = _filas.isEmpty ? 'Agrega al menos un concepto al movimiento.' : 'Revisa los conceptos marcados.');
+      // Los conceptos con errores ya quedan marcados en el formulario; solo se avisa si no hay ninguno.
+      if (_filas.isEmpty) await _mostrarError('Agrega al menos un concepto al movimiento.');
       return;
     }
 
@@ -75,7 +84,7 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
         await e.editarMovimiento(widget.clienteId, widget.movimientoId!, leidas.detalles, _notas.text);
         if (mounted) Navigator.pop(context);
       } on Fallo catch (f) {
-        if (mounted) setState(() => _alerta = f.mensaje);
+        await _mostrarError(f.mensaje);
       } finally {
         if (mounted) setState(() => _guardando = false);
       }
@@ -84,7 +93,7 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
 
     final chk = e.comprobar(widget.clienteId, leidas.detalles, _notas.text);
     if (!chk.ok) {
-      setState(() => _alerta = chk.error);
+      await _mostrarError(chk.error!);
       return;
     }
     final cliente = e.cliente(widget.clienteId)!;
@@ -92,7 +101,7 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
         titulo: '¿Registrar movimiento?',
         mensaje: (chk.abriraDeuda ? 'Se abrirá una nueva deuda para ${cliente.nombre}.' : 'Se registrará en la deuda ${chk.activo!.etiqueta} de ${cliente.nombre}.') +
             (chk.saldara ? ' Todos los saldos quedarán en cero y la deuda se marcará como saldada.' : ''),
-        icono: Icons.sticky_note_2_outlined);
+        icono: Ic.note);
     if (!ok || !mounted) return;
 
     setState(() => _guardando = true);
@@ -110,7 +119,7 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
       avisar(context, mensaje);
       Navigator.pop(context);
     } on Fallo catch (f) {
-      if (mounted) setState(() => _alerta = f.mensaje);
+      await _mostrarError(f.mensaje);
     } finally {
       if (mounted) setState(() => _guardando = false);
     }
@@ -121,88 +130,58 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
     final e = context.watch<EstadoApp>();
     final c = e.cliente(widget.clienteId);
     final titulo = _editando ? 'Modificar movimiento' : 'Nuevo movimiento';
-    if (c == null) return Scaffold(appBar: AppBar(title: Text(titulo)), body: const EstadoVacio(icono: Icons.person_off_outlined, titulo: 'Cliente no encontrado'));
-
-    Widget? bloqueo;
-    if (!c.activo) {
-      bloqueo = const EstadoVacio(
-          icono: Icons.power_settings_new, titulo: 'Cliente desactivado', mensaje: 'No se pueden registrar movimientos para clientes desactivados. Puedes reactivarlo desde su detalle.');
-    } else if (_editando && _objetivo == null) {
-      bloqueo = const EstadoVacio(icono: Icons.block, titulo: 'No se puede modificar', mensaje: 'Solo se puede modificar el último movimiento del cliente.');
+    if (c == null) {
+      return Pantalla(titulo: titulo, atras: true, hijos: const [EstadoVacio(icono: Ic.alert, titulo: 'Página no encontrada', mensaje: 'El cliente o la página que buscas no existe.')]);
     }
 
     final activo = contratoActivo(c);
     var sub = activo == null ? 'Sin deuda activa' : 'Deuda ${activo.etiqueta} · desde ${formatoFecha(activo.creadoEn)}';
     if (_objetivo != null) sub = 'Deuda ${_objetivo!.contrato.etiqueta} · movimiento del ${formatoFechaHora(_objetivo!.movimiento.fecha)}';
+    if (!c.activo) sub = 'Cliente desactivado';
+    final banner = _Banner(nombre: c.nombre, sub: sub, alHistorial: _verDetalle);
+    final verDetalle = Boton('Ver detalle', alPulsar: _verDetalle);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(titulo)),
-      body: Column(children: [
-        const BarraSincronizacion(),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 32), children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(gradient: Colores.heroe, borderRadius: BorderRadius.circular(22)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.nombre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 4),
-                Text(sub, style: const TextStyle(color: Colores.texto2, fontSize: 13)),
-              ]),
-            ),
-            if (bloqueo != null)
-              bloqueo
-            else ...[
-              if (_editando)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Row(children: [
-                    Icon(Icons.wifi, size: 16, color: Colores.texto2),
-                    SizedBox(width: 6),
-                    Expanded(child: Text('Modificar un movimiento requiere conexión.', style: TextStyle(color: Colores.texto2, fontSize: 13))),
-                  ]),
-                ),
-              Seccion(titulo),
-              for (var i = 0; i < _filas.length; i++) _tarjetaConcepto(i),
-              OutlinedButton.icon(
-                onPressed: () => setState(() {
-                  _filas.add(_Fila(FilaMovimiento()));
-                  _alerta = null;
-                }),
-                icon: const Icon(Icons.add),
-                label: const Text('Agregar concepto'),
-              ),
-              const SizedBox(height: 16),
-              TextField(controller: _notas, maxLength: maxNotas, maxLines: 2, decoration: const InputDecoration(labelText: 'Observaciones (opcional)')),
-              if (_alerta != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: Colores.rojoSuave, borderRadius: BorderRadius.circular(13)),
-                  child: Row(children: [
-                    const Icon(Icons.error_outline, color: Colores.rojo),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(_alerta!, style: const TextStyle(color: Colores.rojo))),
-                  ]),
-                ),
-              Row(children: [
-                Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar'))),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _guardando ? null : _guardar,
-                    icon: _guardando
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colores.acentoTinta))
-                        : const Icon(Icons.check),
-                    label: Text(_editando ? 'Guardar cambios' : 'Guardar'),
-                  ),
-                ),
-              ]),
-            ],
-          ]),
+    final List<Widget> cuerpo;
+    Widget? pie;
+    if (_editando && c.activo && _objetivo == null) {
+      cuerpo = [banner, EstadoVacio(icono: Ic.alert, titulo: 'No se puede modificar', mensaje: 'Solo se puede modificar el último movimiento del cliente.', accion: verDetalle)];
+    } else if (!c.activo) {
+      cuerpo = [
+        banner,
+        EstadoVacio(
+            icono: Ic.power,
+            titulo: 'Cliente desactivado',
+            mensaje: 'No se pueden registrar movimientos para clientes desactivados. Puedes reactivarlo desde su detalle.',
+            accion: verDetalle),
+      ];
+    } else {
+      final angosto = MediaQuery.sizeOf(context).width <= 360;
+      final cancelar = Boton.secundario('Cancelar', alPulsar: () => Navigator.pop(context));
+      final guardar = Boton(_editando ? 'Guardar cambios' : 'Guardar movimiento', icono: Ic.check, cargando: _guardando, alPulsar: _guardar);
+      cuerpo = [
+        banner,
+        Seccion(titulo),
+        if (_editando) ...[const Pista(Ic.cloudUp, 'Modificar un movimiento requiere conexión.'), const SizedBox(height: 14)],
+        for (var i = 0; i < _filas.length; i++) Padding(key: _filas[i].key, padding: const EdgeInsets.only(bottom: 12), child: _tarjetaConcepto(i)),
+        Boton.punteado('Agregar concepto',
+            icono: Ic.plus,
+            alPulsar: () => setState(() => _filas.add(_Fila(FilaMovimiento())))),
+        const SizedBox(height: 14),
+        Campo(
+          etiqueta: 'Observaciones',
+          opcional: true,
+          separacion: 6,
+          margen: 12,
+          child: Entrada(controller: _notas, maxLargo: maxNotas, maxLineas: 4, minLineas: 2, compacto: true),
         ),
-      ]),
-    );
+      ];
+      // Botones fijos al pie: siempre visibles aunque el formulario sea largo.
+      pie = angosto
+          ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [cancelar, const SizedBox(height: 10), guardar])
+          : Row(children: [Expanded(flex: 10, child: cancelar), const SizedBox(width: 10), Expanded(flex: 14, child: guardar)]);
+    }
+
+    return Pantalla(titulo: titulo, atras: true, estrecho: true, hijos: cuerpo, pie: pie);
   }
 
   Widget _tarjetaConcepto(int i) {
@@ -210,125 +189,298 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
     final concepto = conceptos[f.datos.concepto]!;
     final err = i < _errores.length ? _errores[i] : const <String, String>{};
 
-    Widget mosaico(Concepto c) {
-      final sel = f.datos.concepto == c.id;
-      return Expanded(
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(13),
-            onTap: () => setState(() {
-              f.datos.concepto = c.id;
-              if (!c.esDinero && f.datos.balon.isEmpty) f.datos.balon = _balonPorDefecto;
-              _alerta = null;
-            }),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-              decoration: BoxDecoration(
-                color: sel ? Colores.acentoSuave : Colores.superficie2,
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: sel ? Colores.acento : Colores.linea),
-              ),
-              child: Column(children: [
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(c.esDinero ? Icons.payments_outlined : Icons.propane_tank_outlined, size: 18, color: sel ? Colores.acento : Colores.texto2),
-                  Text(c.esDeuda ? '+' : '−', style: TextStyle(fontWeight: FontWeight.w700, color: c.esDeuda ? Colores.verde : Colores.rojo)),
-                ]),
-                const SizedBox(height: 4),
-                Text(c.etiqueta, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: sel ? Colores.texto : Colores.texto2)),
-              ]),
-            ),
-          ),
-        ),
-      );
-    }
+    Widget mosaico(Concepto c) => _Mosaico(
+          c,
+          seleccionado: f.datos.concepto == c.id,
+          alPulsar: () => setState(() {
+            f.datos.concepto = c.id;
+            // Conceptos de balones: 10 kg seleccionado por defecto si aún no se eligió tipo.
+            if (!c.esDinero && f.datos.balon.isEmpty) f.datos.balon = _balonPorDefecto;
+          }),
+        );
+    Widget grupo(bool dinero) => Row(children: [
+          for (final (j, c) in conceptos.values.where((c) => c.esDinero == dinero).indexed) ...[
+            if (j > 0) const SizedBox(width: 8),
+            Expanded(child: mosaico(c)),
+          ],
+        ]);
 
-    Widget campos;
+    final Widget campos;
     if (concepto.esDinero) {
-      campos = TextField(
-        controller: f.importe,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-        onChanged: (_) => setState(() => _errores = const []),
-        decoration: InputDecoration(labelText: 'Importe', prefixText: 'S/ ', hintText: '0.00', errorText: err['importe']),
+      campos = Campo(
+        etiqueta: 'Importe',
+        separacion: 6,
+        margen: 12,
+        error: err['importe'],
+        child: Entrada(
+          controller: f.importe,
+          prefijo: 'S/',
+          pista: '0.00',
+          compacto: true,
+          error: err['importe'] != null,
+          teclado: const TextInputType.numberWithOptions(decimal: true),
+          formateadores: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+          alCambiar: (_) => setState(() => _errores = const []),
+        ),
       );
     } else {
-      final cantidad = int.tryParse(f.cantidad.text) ?? 0;
-      void paso(int d) => setState(() {
-            f.cantidad.text = '${(cantidad + d).clamp(0, maxCantidadBalones)}';
-            _errores = const [];
-          });
-      campos = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Tipo de balón', style: TextStyle(fontSize: 12, color: Colores.texto2)),
-        const SizedBox(height: 6),
-        Row(children: [
-          for (final b in balones)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  label: SizedBox(width: double.infinity, child: Text(b.etiqueta, textAlign: TextAlign.center)),
-                  selected: f.datos.balon == b.id,
-                  showCheckmark: false,
-                  selectedColor: Colores.acentoSuave,
-                  onSelected: (_) => setState(() => f.datos.balon = b.id),
-                ),
-              ),
-            ),
+      final tipo = Campo(
+        etiqueta: 'Tipo de balón',
+        separacion: 6,
+        margen: 12,
+        error: err['balon'],
+        child: Row(children: [
+          for (final (j, b) in balones.indexed) ...[
+            if (j > 0) const SizedBox(width: 8),
+            Expanded(child: _FichaBalon(b.id, seleccionada: f.datos.balon == b.id, alPulsar: () => setState(() => f.datos.balon = b.id))),
+          ],
         ]),
-        if (err['balon'] != null) Text(err['balon']!, style: const TextStyle(color: Colores.rojo, fontSize: 12)),
-        const SizedBox(height: 10),
-        Row(children: [
-          const Text('Cantidad', style: TextStyle(color: Colores.texto2)),
-          const Spacer(),
-          IconButton.filledTonal(onPressed: () => paso(-1), icon: const Icon(Icons.remove), tooltip: 'Restar uno'),
-          SizedBox(
-            width: 72,
-            child: TextField(
-              controller: f.cantidad,
-              textAlign: TextAlign.center,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-              onChanged: (_) => setState(() => _errores = const []),
-              decoration: const InputDecoration(hintText: '0', isDense: true),
-            ),
-          ),
-          IconButton.filledTonal(onPressed: () => paso(1), icon: const Icon(Icons.add), tooltip: 'Sumar uno'),
-        ]),
-        if (err['cantidad'] != null) Text(err['cantidad']!, style: const TextStyle(color: Colores.rojo, fontSize: 12)),
-      ]);
+      );
+      final cantidad = Campo(
+        etiqueta: 'Cantidad',
+        separacion: 6,
+        margen: 12,
+        error: err['cantidad'],
+        child: _Contador(
+          controller: f.cantidad,
+          error: err['cantidad'] != null,
+          alCambiar: () => setState(() => _errores = const []),
+        ),
+      );
+      campos = LayoutBuilder(
+        builder: (context, k) => k.maxWidth >= 540
+            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: tipo), const SizedBox(width: 14), SizedBox(width: 170, child: cantidad)])
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [tipo, cantidad]),
+      );
     }
 
-    return Padding(
-      key: f.key,
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Text((i + 1).toString().padLeft(2, '0'), style: const TextStyle(color: Colores.apagado, fontWeight: FontWeight.w600)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(concepto.etiqueta, style: const TextStyle(fontWeight: FontWeight.w600))),
-              if (_filas.length > 1)
-                IconButton(
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 2),
+      decoration: BoxDecoration(color: Colores.superficie, borderRadius: BorderRadius.circular(Radios.lg), border: Border.all(color: Colores.linea)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 34),
+          child: Row(children: [
+            Container(
+              constraints: const BoxConstraints(minWidth: 30),
+              height: 24,
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: Colores.superficie3, borderRadius: BorderRadius.circular(7)),
+              child: Text((i + 1).toString().padLeft(2, '0'), style: const TextStyle(fontSize: 12, height: 1, fontWeight: FontWeight.w500, color: Colores.texto2)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(concepto.etiqueta)),
+            if (_filas.length > 1)
+              BotonIcono(Ic.trash,
                   tooltip: 'Eliminar concepto ${i + 1}',
-                  icon: const Icon(Icons.delete_outline, color: Colores.texto2),
-                  onPressed: () => setState(() {
-                    _filas.removeAt(i);
-                    _errores = const [];
-                  }),
-                ),
-            ]),
-            const SizedBox(height: 6),
-            Row(children: [for (final c in conceptos.values.where((c) => c.esDinero)) mosaico(c)]),
-            const Divider(height: 14),
-            Row(children: [for (final c in conceptos.values.where((c) => !c.esDinero)) mosaico(c)]),
-            const SizedBox(height: 12),
-            campos,
+                  pequeno: true,
+                  alPulsar: () => setState(() {
+                        _filas.removeAt(i);
+                        _errores = const [];
+                      })),
           ]),
         ),
+        const SizedBox(height: 12),
+        // Conceptos: efectivo | separador | balones.
+        LayoutBuilder(
+          builder: (context, k) => k.maxWidth >= 560
+              ? IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(child: grupo(true)),
+                    const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: LineaPunteada(vertical: true)),
+                    Expanded(child: grupo(false)),
+                  ]),
+                )
+              : Column(children: [
+                  grupo(true),
+                  const Padding(padding: EdgeInsets.symmetric(horizontal: 4, vertical: 10), child: LineaPunteada()),
+                  grupo(false),
+                ]),
+        ),
+        const SizedBox(height: 14),
+        campos,
+      ]),
+    );
+  }
+}
+
+/// `.client-banner`: nombre del cliente sobre el degradado violeta y acceso al historial.
+class _Banner extends StatelessWidget {
+  final String nombre;
+  final String sub;
+  final VoidCallback alHistorial;
+  const _Banner({required this.nombre, required this.sub, required this.alHistorial});
+
+  @override
+  Widget build(BuildContext context) {
+    final angosto = MediaQuery.sizeOf(context).width < 420;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: FondoHeroe(
+        child: Stack(children: [
+          const Positioned(right: -90, top: -110, child: AnilloDeco(claro: true)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(nombre, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w400, height: 1.25)),
+                  const SizedBox(height: 3),
+                  Text(sub, style: const TextStyle(fontSize: 12.5, color: Colores.texto2)),
+                ]),
+              ),
+              const SizedBox(width: 10),
+              Boton('Historial', icono: Ic.history, tipo: TipoBoton.fantasma, pequeno: true, soloIcono: angosto, alto: angosto ? 40 : null, alPulsar: alHistorial),
+            ]),
+          ),
+        ]),
       ),
+    );
+  }
+}
+
+/// `.tile`: concepto seleccionable con su icono y signo.
+class _Mosaico extends StatelessWidget {
+  final Concepto concepto;
+  final bool seleccionado;
+  final VoidCallback alPulsar;
+  const _Mosaico(this.concepto, {required this.seleccionado, required this.alPulsar});
+
+  @override
+  Widget build(BuildContext context) {
+    final forma = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Radios.md),
+      side: BorderSide(color: seleccionado ? Colores.acento : Colores.linea2),
+    );
+    return Semantics(
+      selected: seleccionado,
+      button: true,
+      child: Material(
+        color: seleccionado ? Color.alphaBlend(Colores.acentoSuave, Colores.superficie) : Colores.superficie2,
+        shape: forma,
+        child: InkWell(
+          customBorder: forma,
+          onTap: alPulsar,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 54),
+            padding: const EdgeInsets.fromLTRB(7, 7, 10, 7),
+            child: Row(children: [
+              IconoConcepto(concepto, tamano: 38, seleccionado: seleccionado, fondoInsignia: Colores.superficie2),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(concepto.etiqueta, style: TextStyle(fontSize: 13, height: 1.2, color: seleccionado ? Colores.texto : Colores.texto2)),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// `.day-chip`: tipo de balón («Balón 10 kg»).
+class _FichaBalon extends StatelessWidget {
+  final String kg;
+  final bool seleccionada;
+  final VoidCallback alPulsar;
+  const _FichaBalon(this.kg, {required this.seleccionada, required this.alPulsar});
+
+  @override
+  Widget build(BuildContext context) {
+    final forma = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Radios.md),
+      side: BorderSide(color: seleccionada ? Colores.acento : Colores.linea2),
+    );
+    final secundario = seleccionada ? Colores.acento2 : Colores.apagado;
+    return Semantics(
+      selected: seleccionada,
+      button: true,
+      child: Material(
+        color: seleccionada ? Color.alphaBlend(Colores.acentoSuave, Colores.superficie) : Colores.superficie2,
+        shape: forma,
+        child: InkWell(
+          customBorder: forma,
+          onTap: alPulsar,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('Balón', style: TextStyle(fontSize: 11, height: 1.15, color: secundario)),
+              const SizedBox(height: 2),
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: kg),
+                  TextSpan(text: ' kg', style: TextStyle(fontSize: 11, color: seleccionada ? Colores.acento2 : Colores.texto2)),
+                ]),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w300, height: 1.15),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// `.stepper`: cantidad con botones − y +.
+class _Contador extends StatelessWidget {
+  final TextEditingController controller;
+  final bool error;
+  final VoidCallback alCambiar;
+  const _Contador({required this.controller, required this.error, required this.alCambiar});
+
+  void _paso(int d) {
+    final actual = int.tryParse(controller.text) ?? 0;
+    controller.text = '${(actual + d).clamp(0, maxCantidadBalones)}';
+    alCambiar();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget boton(List<Forma> icono, String tooltip, int d) => Tooltip(
+          message: tooltip,
+          child: Material(
+            color: Colores.superficie3,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _paso(d),
+              child: SizedBox(width: 32, height: 32, child: Center(child: Icono(icono, tamano: 16, grosor: 2))),
+            ),
+          ),
+        );
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      decoration: BoxDecoration(
+        color: Colores.superficie2,
+        borderRadius: BorderRadius.circular(Radios.sm),
+        border: Border.all(color: error ? Colores.rojo : Colores.linea2),
+        boxShadow: error ? const [BoxShadow(color: Colores.rojoSuave, spreadRadius: 3)] : null,
+      ),
+      child: Row(children: [
+        boton(Ic.minus, 'Restar uno', -1),
+        Expanded(
+          child: TextField(
+            controller: controller,
+            textAlign: TextAlign.center,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+            onChanged: (_) => alCambiar(),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w300, height: 1.2),
+            decoration: const InputDecoration(
+              hintText: '0',
+              hintStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: Colores.apagado),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 8),
+            ),
+          ),
+        ),
+        boton(Ic.plus, 'Sumar uno', 1),
+      ]),
     );
   }
 }

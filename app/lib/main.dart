@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +20,13 @@ const servidorPorDefecto = String.fromEnvironment('GLP_SERVIDOR', defaultValue: 
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Barras del sistema oscuras, como el theme-color del prototipo.
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: Colores.fondo,
+    systemNavigationBarIconBrightness: Brightness.light,
+  ));
   final notificador = NotificadorAndroid();
   final estado = EstadoApp(
     almacen: await AlmacenSqlite.abrir(),
@@ -47,7 +55,9 @@ class _GlpAppState extends State<GlpApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     final estado = context.read<EstadoApp>();
     estado.iniciarReloj();
-    unawaited(estado.sincronizar());
+    // Tras el primer frame: sincronizar() avisa a los oyentes enseguida y
+    // hacerlo mientras el provider se construye rompe el árbol ('!_dirty').
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(estado.sincronizar()));
     // Al recuperar la señal se envía la cola enseguida.
     _red = Connectivity().onConnectivityChanged.listen((r) {
       if (!r.contains(ConnectivityResult.none)) estado.sincronizar();

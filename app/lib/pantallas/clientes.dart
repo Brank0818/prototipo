@@ -8,8 +8,9 @@ import '../widgets/comunes.dart';
 import 'detalle_cliente.dart';
 import 'formulario_cliente.dart';
 
-/// Clientes con deuda primero (los de último movimiento más antiguo arriba) y
-/// acordeón «Clientes sin deuda». La búsqueda muestra una sola lista alfabética.
+/// Pantalla principal, como `js/views/clients.js`.
+/// Sin búsqueda: clientes con deuda primero y «Clientes sin deuda» en acordeón.
+/// Con búsqueda: una sola lista de resultados, en orden alfabético.
 class PantallaClientes extends StatefulWidget {
   const PantallaClientes({super.key});
   @override
@@ -19,144 +20,264 @@ class PantallaClientes extends StatefulWidget {
 class _PantallaClientesState extends State<PantallaClientes> {
   final _buscar = TextEditingController();
   var _consulta = '';
+  var _acordeonAbierto = false;
+
+  void _abrir(Cliente c) => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaDetalleCliente(c.id)));
 
   @override
   Widget build(BuildContext context) {
     final e = context.watch<EstadoApp>();
-    final hoy = fechaLarga(DateTime.now());
     final pendientes = {for (final p in e.enCola) p.clienteId};
+    bool sinEnviar(ClienteListado x) => x.cliente.pendiente || pendientes.contains(x.cliente.id);
 
-    Widget tarjeta(ClienteListado x) => _TarjetaCliente(x, sinEnviar: x.cliente.pendiente || pendientes.contains(x.cliente.id));
-
-    final List<Widget> lista;
-    if (_consulta.trim().isNotEmpty) {
-      final r = buscarClientes(e.clientes, _consulta);
-      lista = r.isEmpty
-          ? [const EstadoVacio(icono: Icons.search_off, titulo: 'Sin resultados', mensaje: 'Busca por nombre o número de documento.')]
-          : [Seccion('Resultados', extra: Contador(r.length)), for (final x in r) tarjeta(x)];
+    final consulta = _consulta.trim();
+    final List<Widget> cuerpo;
+    if (consulta.isNotEmpty) {
+      final r = buscarClientes(e.clientes, consulta);
+      cuerpo = [
+        Seccion('Resultados', extra: Contador(r.length)),
+        if (r.isEmpty)
+          EstadoVacio(icono: Ic.search, titulo: 'Sin resultados', mensaje: 'Ningún cliente coincide con “$consulta”.')
+        else
+          _Rejilla([for (final x in r) _TarjetaCliente(x, sinEnviar: sinEnviar(x), alPulsar: () => _abrir(x.cliente))]),
+      ];
     } else {
       final g = agruparClientes(e.clientes);
-      lista = [
+      cuerpo = [
         Seccion('Con deuda', extra: Contador(g.conDeuda.length)),
-        if (g.conDeuda.isEmpty) const EstadoVacio(icono: Icons.verified_outlined, titulo: 'Nadie debe nada', mensaje: 'Los clientes con deuda aparecerán aquí.'),
-        for (final x in g.conDeuda) tarjeta(x),
-        if (g.sinDeuda.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: ExpansionTile(
-                shape: const Border(),
-                title: Row(children: [const Flexible(child: Text('Clientes sin deuda', overflow: TextOverflow.ellipsis)), const SizedBox(width: 8), Contador(g.sinDeuda.length)]),
-                childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                children: [for (final x in g.sinDeuda) tarjeta(x)],
-              ),
-            ),
-          ),
+        if (g.conDeuda.isEmpty)
+          const EstadoVacio(icono: Ic.check, titulo: 'Ningún cliente con deuda', mensaje: 'Las deudas registradas aparecerán aquí.')
+        else
+          _Rejilla([for (final x in g.conDeuda) _TarjetaCliente(x, sinEnviar: sinEnviar(x), alPulsar: () => _abrir(x.cliente))]),
+        const SizedBox(height: 26),
+        _Acordeon(
+          titulo: 'Clientes sin deuda',
+          cantidad: g.sinDeuda.length,
+          abierto: _acordeonAbierto,
+          alCambiar: () => setState(() => _acordeonAbierto = !_acordeonAbierto),
+          child: g.sinDeuda.isEmpty
+              ? const NotaApagada('Todos los clientes tienen deuda pendiente.')
+              : _Rejilla(separacion: 8, [for (final x in g.sinDeuda) _FilaSinDeuda(x, sinEnviar: sinEnviar(x), alPulsar: () => _abrir(x.cliente))]),
+        ),
+        const SizedBox(height: 20),
       ];
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 64,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Clientes'),
-          Text(hoy, style: const TextStyle(fontSize: 12, color: Colores.texto2, fontWeight: FontWeight.w400)),
-        ]),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(60),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: TextField(
-              controller: _buscar,
-              onChanged: (v) => setState(() => _consulta = v),
-              decoration: InputDecoration(
-                hintText: 'Buscar por nombre o documento',
-                prefixIcon: const Icon(Icons.search),
-                isDense: true,
-                suffixIcon: _consulta.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => setState(() {
-                          _buscar.clear();
-                          _consulta = '';
-                        }),
-                      ),
-              ),
-            ),
-          ),
-        ),
+    return Pantalla(
+      titulo: 'Clientes con deuda',
+      espacioNav: true,
+      alRefrescar: e.sincronizar,
+      extra: Buscador(
+        controller: _buscar,
+        pista: 'Buscar por nombre o documento',
+        alCambiar: (v) => setState(() => _consulta = v),
       ),
-      body: Column(children: [
-        const BarraSincronizacion(),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: e.sincronizar,
-            child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 96), children: lista),
-          ),
-        ),
-      ]),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Registrar cliente',
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaFormularioCliente())),
-        child: const Icon(Icons.add),
+      fab: BotonFlotante(
+        tooltip: 'Registrar nuevo cliente',
+        alPulsar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaFormularioCliente())),
       ),
+      hijos: cuerpo,
     );
   }
 }
 
+/// `.client-grid` / `.row-list`: una columna en el celular, dos desde 720 px y tres desde 1240 px.
+class _Rejilla extends StatelessWidget {
+  final List<Widget> hijos;
+  final double separacion;
+  const _Rejilla(this.hijos, {this.separacion = 12});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, k) {
+        final columnas = k.maxWidth >= 1200 ? 3 : (k.maxWidth >= 688 ? 2 : 1);
+        if (columnas == 1) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final (i, h) in hijos.indexed) ...[if (i > 0) SizedBox(height: separacion), h],
+          ]);
+        }
+        final ancho = (k.maxWidth - separacion * (columnas - 1)) / columnas;
+        return Wrap(spacing: separacion, runSpacing: separacion, children: [for (final h in hijos) SizedBox(width: ancho, child: h)]);
+      });
+}
+
+/// `.client-card`
 class _TarjetaCliente extends StatelessWidget {
   final ClienteListado x;
   final bool sinEnviar;
-  const _TarjetaCliente(this.x, {required this.sinEnviar});
+  final VoidCallback alPulsar;
+  const _TarjetaCliente(this.x, {required this.sinEnviar, required this.alPulsar});
 
   @override
   Widget build(BuildContext context) {
     final s = x.situacion;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
+    final b = s.saldo;
+    final conDeuda = s.conDeuda;
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.lg), side: const BorderSide(color: Colores.linea));
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: Colores.tarjeta, borderRadius: BorderRadius.circular(Radios.lg)),
+      child: Material(
+        type: MaterialType.transparency,
+        shape: forma,
         child: InkWell(
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaDetalleCliente(x.cliente.id))),
+          customBorder: forma,
+          onTap: alPulsar,
           child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(
-                  child: Text(x.cliente.nombre,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w600, color: s.inactivo ? Colores.apagado : Colores.texto)),
-                ),
-                if (sinEnviar) const Etiqueta.pendiente(),
-                if (s.inactivo) const Etiqueta('Inactivo'),
-              ]),
-              const SizedBox(height: 8),
-              if (s.conDeuda) ...[
-                Row(children: [
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LayoutBuilder(
+                builder: (context, k) => Row(children: [
+                  AvatarCliente(x.cliente.nombre, apagado: !conDeuda),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(formatoSoles(s.saldo.dinero),
-                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w300, color: s.saldo.dinero > 0 ? Colores.verde : Colores.texto2)),
-                    ),
+                    child: Text(x.cliente.nombre,
+                        style: TextStyle(fontSize: 15, height: 1.25, color: s.inactivo ? Colores.apagado : Colores.texto)),
                   ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.schedule, size: 14, color: Colores.texto2),
-                  const SizedBox(width: 4),
-                  Antiguedad(s.ultimoMovimientoEn!, estilo: const TextStyle(fontSize: 12, color: Colores.texto2)),
+                  const SizedBox(width: 12),
+                  if (conDeuda)
+                    // El monto nunca se parte: si no cabe, se reduce.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: k.maxWidth * 0.5),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(formatoSoles(b.dinero),
+                            style: TextStyle(
+                                fontSize: MediaQuery.sizeOf(context).width <= 360 ? 19 : 21,
+                                fontWeight: FontWeight.w300,
+                                height: 1.1,
+                                letterSpacing: -0.21,
+                                color: b.dinero == 0 ? Colores.apagado : Colores.texto)),
+                      ),
+                    )
+                  else if (s.inactivo)
+                    const Etiqueta.apagada('Inactivo')
+                  else
+                    const MarcaSaldado(),
                 ]),
-                if (s.saldo.totalBalones > 0) ...[const SizedBox(height: 8), FichasBalones(s.saldo)],
-              ] else
-                Text(x.cliente.documento.isEmpty ? 'Sin deuda' : 'Sin deuda · ${x.cliente.documento}',
-                    style: const TextStyle(color: Colores.texto2, fontSize: 13)),
+              ),
+              if (conDeuda || sinEnviar) ...[
+                const SizedBox(height: 10),
+                // `.cc-bottom`: balones a la izquierda y antigüedad a la derecha.
+                Padding(
+                  padding: const EdgeInsets.only(top: 9),
+                  child: LayoutBuilder(
+                    builder: (context, k) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      // Balones siempre en una sola fila: si no caben, se reducen.
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: conDeuda ? FichasBalones(b, unaFila: true, antes: [if (sinEnviar) const Etiqueta.pendiente()]) : const Etiqueta.pendiente(),
+                          ),
+                        ),
+                      ),
+                      if (conDeuda && s.ultimoMovimientoEn != null) ...[
+                        const SizedBox(width: 10),
+                        // La antigüedad ocupa su ancho (como mucho el 45 %), pegada a la derecha.
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: k.maxWidth * 0.45),
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icono(Ic.clock, tamano: 14, color: Colores.acento),
+                              const SizedBox(width: 5),
+                              Flexible(child: Antiguedad(s.ultimoMovimientoEn!, estilo: const TextStyle(fontSize: 12.5, color: Colores.texto2))),
+                            ]),
+                          ),
+                        ),
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
             ]),
           ),
         ),
       ),
     );
+  }
+}
+
+/// `.row-pill`: fila compacta de un cliente sin deuda.
+class _FilaSinDeuda extends StatelessWidget {
+  final ClienteListado x;
+  final bool sinEnviar;
+  final VoidCallback alPulsar;
+  const _FilaSinDeuda(this.x, {required this.sinEnviar, required this.alPulsar});
+
+  @override
+  Widget build(BuildContext context) {
+    final inactivo = x.situacion.inactivo;
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.md), side: const BorderSide(color: Colores.linea));
+    return Material(
+      color: Colores.superficie,
+      shape: forma,
+      child: InkWell(
+        customBorder: forma,
+        onTap: alPulsar,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.fromLTRB(9, 8, 12, 8),
+          child: Row(children: [
+            AvatarCliente(x.cliente.nombre, apagado: true),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(x.cliente.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inactivo ? Colores.apagado : Colores.texto)),
+            ),
+            if (sinEnviar) ...[const SizedBox(width: 8), const Etiqueta.pendiente()],
+            const SizedBox(width: 8),
+            if (inactivo) const Etiqueta.apagada('Inactivo') else const MarcaSaldado(),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// `.accordion`: cabecera con contador y flecha que gira.
+class _Acordeon extends StatelessWidget {
+  final String titulo;
+  final int cantidad;
+  final bool abierto;
+  final VoidCallback alCambiar;
+  final Widget child;
+  const _Acordeon({required this.titulo, required this.cantidad, required this.abierto, required this.alCambiar, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.md), side: const BorderSide(color: Colores.linea));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Semantics(
+        button: true,
+        expanded: abierto,
+        child: Material(
+          color: Colores.superficie,
+          shape: forma,
+          child: InkWell(
+            customBorder: forma,
+            onTap: alCambiar,
+            child: SizedBox(
+              height: 52,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 18, right: 10),
+                child: Row(children: [
+                  Expanded(child: Text(titulo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15))),
+                  const SizedBox(width: 10),
+                  Contador(cantidad),
+                  const SizedBox(width: 10),
+                  AnimatedRotation(
+                    turns: abierto ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: const SizedBox(width: 32, height: 32, child: Center(child: Icono(Ic.chevronDown, tamano: 18, color: Colores.texto2))),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (abierto) Padding(padding: const EdgeInsets.only(top: 10), child: child),
+    ]);
   }
 }
