@@ -17,8 +17,6 @@ class PantallaAjustes extends StatelessWidget {
     final u = e.usuario;
     if (u == null) return const SizedBox.shrink();
     final otros = e.enColaDeOtros;
-    final contratos = e.clientes.fold(0, (n, c) => n + c.contratos.length);
-    final movimientos = e.clientes.fold(0, (n, c) => n + c.contratos.fold(0, (m, k) => m + k.movimientos.length));
 
     return Pantalla(
       titulo: 'Ajustes',
@@ -35,7 +33,7 @@ class PantallaAjustes extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(u.nombre, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w400, height: 1.2)),
                 const SizedBox(height: 2),
-                Text('@${u.usuario}', style: const TextStyle(fontSize: 12, color: Colores.apagado)),
+                Text('@${u.usuario}', style: TextStyle(fontSize: 12, color: Colores.apagado)),
                 const SizedBox(height: 8),
                 Etiqueta.oscura(u.etiquetaRol),
               ]),
@@ -52,9 +50,6 @@ class PantallaAjustes extends StatelessWidget {
               ('Estado', e.enLinea ? 'Conectado' : 'Sin conexión'),
               ('Operaciones por enviar', '${e.enCola.length}'),
               if (e.ultimaSincronizacion != null) ('Última sincronización', formatoFechaHora(e.ultimaSincronizacion!)),
-              ('Clientes', '${e.clientes.length}'),
-              ('Deudas', '$contratos'),
-              ('Movimientos', '$movimientos'),
             ]),
             if (otros.isNotEmpty)
               Padding(
@@ -82,10 +77,19 @@ class PantallaAjustes extends StatelessWidget {
         ),
         Tarjeta(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Seccion('Sesión'),
-            Boton('Cerrar sesión', icono: Ic.logout, bloque: true, alPulsar: () => cerrarSesion(context)),
-            const SizedBox(height: 16),
-            const Text('GLP Control · versión 1.0.0 · Android', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
+            const Seccion('Apariencia'),
+            Row(children: [
+              Icono(Ic.sun, tamano: 18, color: Colores.texto2),
+              const SizedBox(width: 12),
+              const Expanded(child: Text('Modo claro', style: TextStyle(fontSize: 14.5))),
+              Switch(
+                value: e.modoClaro,
+                onChanged: (v) {
+                  aplicarModo(claro: v);
+                  e.cambiarModoClaro(v);
+                },
+              ),
+            ]),
           ]),
         ),
       ],

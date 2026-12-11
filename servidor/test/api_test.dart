@@ -109,8 +109,11 @@ void main() {
     ana = await entrar('ana', 'clave1');
     luis = await entrar('luis', 'clave1');
 
-    // Los trabajadores no ven la auditoría ni gestionan usuarios.
-    expect((await llamar('GET', '/auditoria', token: ana)).$1, 403);
+    // Los trabajadores no gestionan usuarios; de la auditoría solo ven movimientos y deudas.
+    final (estadoAud, audAna) = await llamar('GET', '/auditoria', token: ana);
+    expect(estadoAud, 200);
+    expect((audAna['registros'] as List).map((r) => r['tipo']).toSet().difference({'movimiento', 'contrato'}), isEmpty);
+    expect((await llamar('GET', '/auditoria?tipo=sesion', token: ana)).$2['registros'], isEmpty);
     expect((await llamar('GET', '/usuarios', token: ana)).$1, 403);
     expect((await llamar('GET', '/auditoria', token: admin)).$1, 200);
 
@@ -148,6 +151,20 @@ void main() {
     expect(pago.single['estado'], 'aplicada');
     j = await cliente(ana, c);
     expect(j['contratos'][0]['estado'], 'cancelado');
+
+    // La auditoría guarda los conceptos; los demás usuarios reciben el aviso (quien lo registró, no).
+    final (_, aud) = await llamar('GET', '/auditoria?tipo=movimiento&q=ROSA', token: ana);
+    final registro = (aud['registros'] as List).last;
+    expect(registro['descripcion'], 'DE-0001 · ROSA QUISPE');
+    expect(registro['datos']['detalles'], hasLength(2));
+    final (_, nAdmin) = await llamar('GET', '/notificaciones', token: admin);
+    final aviso = (nAdmin['notificaciones'] as List).firstWhere((n) => n['tipo'] == 'movimiento');
+    expect(aviso['titulo'], 'Movimiento registrado');
+    expect(aviso['cliente_id'], c);
+    expect(aviso['datos']['responsable'], 'ANA Trabajador');
+    expect(aviso['datos']['detalles'], hasLength(2));
+    final (_, nAna) = await llamar('GET', '/notificaciones', token: ana);
+    expect((nAna['notificaciones'] as List).where((n) => n['tipo'] == 'movimiento'), isEmpty);
   });
 
   test('dos cobros sin conexión de la misma deuda: el segundo se rechaza y se notifica', () async {
@@ -258,6 +275,37 @@ void main() {
     await enviar(ana, [opCliente(c, 'Cliente Nuevo')]);
     final (_, nuevo) = await llamar('GET', '/sync?desde=$cursor', token: luis);
     expect((nuevo['clientes'] as List).map((x) => x['id']), [c]);
+  });
+
+  test('eliminar clientes: solo un administrador, desactivados y escribiendo el nombre', () async {
+    final c = nuevoUuid();
+    await enviar(ana, [
+      opCliente(c, 'Cliente Para Borrar'),
+      opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 1000}]),
+      opMovimiento(c, [{'concepto': 'pago_dinero', 'monto': 1000}]),
+    ]);
+    final (_, antes) = await llamar('GET', '/sync?desde=0', token: ana);
+    final cursor = antes['cursor'] as int;
+
+    expect((await llamar('DELETE', '/clientes/$c', token: ana, cuerpo: {'nombre': 'CLIENTE PARA BORRAR'})).$1, 403);
+    var (e, j) = await llamar('DELETE', '/clientes/$c', token: admin, cuerpo: {'nombre': 'CLIENTE PARA BORRAR'});
+    expect(e, 409);
+    expect(j['error'], contains('desactivados'));
+    expect((await llamar('POST', '/clientes/$c/estado', token: admin, cuerpo: {'estado': 'inactivo'})).$1, 200);
+    expect((await llamar('DELETE', '/clientes/$c', token: admin, cuerpo: {'nombre': 'otro'})).$1, 400);
+    (e, j) = await llamar('DELETE', '/clientes/$c', token: admin, cuerpo: {'nombre': '  cliente para   borrar '});
+    expect(e, 200, reason: '$j');
+
+    expect((await llamar('GET', '/clientes/$c', token: ana)).$1, 404);
+    final (_, despues) = await llamar('GET', '/sync?desde=$cursor', token: ana);
+    expect(despues['eliminados'], [c]);
+    expect(despues['clientes'], isEmpty);
+    final (_, aud) = await llamar('GET', '/auditoria?q=eliminado', token: admin);
+    expect((aud['registros'] as List).first['descripcion'], contains('CLIENTE PARA BORRAR · 1 deuda · 2 movimientos'));
+
+    // Un movimiento que llegue después (registrado sin conexión) se rechaza.
+    final r = await enviar(ana, [opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 500}])]);
+    expect(r.single['estado'], 'rechazada');
   });
 
   test('desactivar un usuario cierra sus sesiones; queda al menos un admin', () async {

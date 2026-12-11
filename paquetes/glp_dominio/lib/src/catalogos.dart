@@ -63,7 +63,9 @@ TipoDocumento? tipoDocumento(String id) {
 /// Límites de validación (iguales en la app y en el servidor).
 const maxImporte = 100000000; // céntimos (S/ 1 000 000.00)
 const maxCantidadBalones = 999;
-const maxConceptos = 20;
+/// Un movimiento tiene uno o dos conceptos, distintos y del mismo lado:
+/// «Debe efectivo» + «Debe balon(es)» o «Pago efectivo» + «Entrega balon(es)».
+const maxConceptos = 2;
 const maxNotas = 300;
 const maxDireccion = 160;
 

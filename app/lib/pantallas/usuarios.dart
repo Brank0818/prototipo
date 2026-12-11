@@ -75,7 +75,7 @@ class _FilaUsuario extends StatelessWidget {
   Widget build(BuildContext context) {
     final activo = u['activo'] == true;
     final admin = u['rol'] == rolAdmin;
-    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.lg), side: const BorderSide(color: Colores.linea));
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.lg), side: BorderSide(color: Colores.linea));
     final ultimo = u['ultimo_uso'] == null ? '' : ' · último uso ${formatoFechaHora(DateTime.parse(u['ultimo_uso'] as String))}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -93,12 +93,12 @@ class _FilaUsuario extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${u['nombre']}${esYo ? ' (tú)' : ''}', style: TextStyle(fontSize: 15, color: activo ? Colores.texto : Colores.apagado)),
-                  Text('@${u['usuario']} · ${admin ? 'Administrador' : 'Trabajador'}', style: const TextStyle(fontSize: 12.5, color: Colores.texto2)),
+                  Text('@${u['usuario']} · ${admin ? 'Administrador' : 'Trabajador'}', style: TextStyle(fontSize: 12.5, color: Colores.texto2)),
                   Text('${plural(u['sesiones_abiertas'] as int, 'sesión abierta', 'sesiones abiertas')}$ultimo',
-                      style: const TextStyle(fontSize: 11.5, color: Colores.apagado)),
+                      style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
                 ]),
               ),
-              if (!activo) ...[const SizedBox(width: 8), const Etiqueta.apagada('Inactivo')],
+              if (!activo) ...[SizedBox(width: 8), const Etiqueta.apagada('Inactivo')],
             ]),
           ),
         ),
@@ -185,7 +185,7 @@ class _FormularioUsuarioState extends State<_FormularioUsuario> {
               ),
               const SizedBox(height: 8),
               Text(_rol == rolAdmin ? 'Ve la auditoría, gestiona usuarios y revisa operaciones rechazadas.' : 'Registra clientes y movimientos; no ve la auditoría.',
-                  style: const TextStyle(color: Colores.texto2, fontSize: 12.5)),
+                  style: TextStyle(color: Colores.texto2, fontSize: 12.5)),
             ]),
           ),
           Campo(
@@ -198,7 +198,7 @@ class _FormularioUsuarioState extends State<_FormularioUsuario> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Row(children: [
-                const Expanded(
+                Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('Usuario activo'),
                     Text('Al desactivarlo se cierran sus sesiones.', style: TextStyle(color: Colores.texto2, fontSize: 12.5)),

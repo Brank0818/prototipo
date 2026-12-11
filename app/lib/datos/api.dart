@@ -75,4 +75,5 @@ class Api {
   Future<Map<String, dynamic>> get(String ruta, [Map<String, String>? query]) => _enviar('GET', ruta, query: query);
   Future<Map<String, dynamic>> post(String ruta, [Object? cuerpo]) => _enviar('POST', ruta, cuerpo: cuerpo ?? const {});
   Future<Map<String, dynamic>> put(String ruta, Object cuerpo) => _enviar('PUT', ruta, cuerpo: cuerpo);
+  Future<Map<String, dynamic>> delete(String ruta, [Object? cuerpo]) => _enviar('DELETE', ruta, cuerpo: cuerpo ?? const {});
 }

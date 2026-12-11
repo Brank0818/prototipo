@@ -63,9 +63,33 @@ void main() {
     expect(pago.error, contains('supera la deuda de dinero'));
     final entrega = comprobarMovimiento(c, [const Detalle.balones(entregaBalon, '10', 1)], '');
     expect(entrega.error, contains('10 kg'));
-    // Un pago puede cubrir una deuda registrada en el mismo movimiento.
-    final mixto = comprobarMovimiento(c, [const Detalle.dinero(deudaDinero, 500), const Detalle.dinero(pagoDinero, 1500)], '');
-    expect(mixto.ok, isTrue);
+  });
+
+  test('conceptos: uno o dos, distintos y del mismo lado', () {
+    final c = nuevoCliente();
+    registrar(c, [const Detalle.dinero(deudaDinero, 1000), const Detalle.balones(deudaBalon, '5', 1)]);
+    expect(comprobarMovimiento(c, [const Detalle.dinero(pagoDinero, 500), const Detalle.balones(entregaBalon, '5', 1)], '').ok, isTrue);
+    expect(comprobarMovimiento(c, [const Detalle.dinero(deudaDinero, 500), const Detalle.dinero(pagoDinero, 500)], '').error, combinacionNoValida);
+    expect(comprobarMovimiento(c, [const Detalle.dinero(deudaDinero, 500), const Detalle.balones(entregaBalon, '5', 1)], '').error, combinacionNoValida);
+    expect(comprobarMovimiento(c, [const Detalle.balones(deudaBalon, '5', 1), const Detalle.balones(deudaBalon, '10', 1)], '').error,
+        contains('una sola vez'));
+    expect(comprobarMovimiento(c, [
+      const Detalle.dinero(deudaDinero, 1),
+      const Detalle.balones(deudaBalon, '5', 1),
+      const Detalle.balones(deudaBalon, '10', 1),
+    ], '').error, contains('como máximo'));
+  });
+
+  test('saldo hasta un movimiento y eliminación de clientes', () {
+    final c = nuevoCliente();
+    final r1 = registrar(c, [const Detalle.dinero(deudaDinero, 1000), const Detalle.balones(deudaBalon, '10', 2)]);
+    registrar(c, [const Detalle.dinero(pagoDinero, 400)]);
+    final hasta = saldoHasta(r1.contrato, r1.movimiento.id);
+    expect(hasta.dinero, 1000);
+    expect(hasta.balones['10'], 2);
+    expect(saldoCliente(c).dinero, 600);
+
+    expect(comprobarEliminacion(c), contains('desactivados'));
   });
 
   test('solo se modifica el último movimiento y puede reabrir la deuda', () {

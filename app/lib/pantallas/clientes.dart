@@ -22,7 +22,14 @@ class _PantallaClientesState extends State<PantallaClientes> {
   var _consulta = '';
   var _acordeonAbierto = false;
 
-  void _abrir(Cliente c) => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaDetalleCliente(c.id)));
+  /// Antes de cambiar de pantalla se suelta el foco del buscador: así, al volver a la
+  /// lista, el teclado no se abre solo.
+  void _ir(Widget pantalla) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.push(context, MaterialPageRoute(builder: (_) => pantalla));
+  }
+
+  void _abrir(Cliente c) => _ir(PantallaDetalleCliente(c.id));
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +81,7 @@ class _PantallaClientesState extends State<PantallaClientes> {
       ),
       fab: BotonFlotante(
         tooltip: 'Registrar nuevo cliente',
-        alPulsar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaFormularioCliente())),
+        alPulsar: () => _ir(const PantallaFormularioCliente()),
       ),
       hijos: cuerpo,
     );
@@ -112,7 +119,7 @@ class _TarjetaCliente extends StatelessWidget {
     final s = x.situacion;
     final b = s.saldo;
     final conDeuda = s.conDeuda;
-    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.lg), side: const BorderSide(color: Colores.linea));
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.lg), side: BorderSide(color: Colores.linea));
     return DecoratedBox(
       decoration: BoxDecoration(gradient: Colores.tarjeta, borderRadius: BorderRadius.circular(Radios.lg)),
       child: Material(
@@ -132,7 +139,7 @@ class _TarjetaCliente extends StatelessWidget {
                     child: Text(x.cliente.nombre,
                         style: TextStyle(fontSize: 15, height: 1.25, color: s.inactivo ? Colores.apagado : Colores.texto)),
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: 12),
                   if (conDeuda)
                     // El monto nunca se parte: si no cabe, se reduce.
                     ConstrainedBox(
@@ -158,7 +165,7 @@ class _TarjetaCliente extends StatelessWidget {
                 const SizedBox(height: 10),
                 // `.cc-bottom`: balones a la izquierda y antigüedad a la derecha.
                 Padding(
-                  padding: const EdgeInsets.only(top: 9),
+                  padding: EdgeInsets.only(top: 9),
                   child: LayoutBuilder(
                     builder: (context, k) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                       // Balones siempre en una sola fila: si no caben, se reducen.
@@ -168,7 +175,7 @@ class _TarjetaCliente extends StatelessWidget {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: conDeuda ? FichasBalones(b, unaFila: true, antes: [if (sinEnviar) const Etiqueta.pendiente()]) : const Etiqueta.pendiente(),
+                            child: conDeuda ? FichasBalones(b, unaFila: true, antes: [if (sinEnviar) Etiqueta.pendiente()]) : const Etiqueta.pendiente(),
                           ),
                         ),
                       ),
@@ -180,9 +187,9 @@ class _TarjetaCliente extends StatelessWidget {
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 4),
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              const Icono(Ic.clock, tamano: 14, color: Colores.acento),
+                              Icono(Ic.clock, tamano: 14, color: Colores.acento),
                               const SizedBox(width: 5),
-                              Flexible(child: Antiguedad(s.ultimoMovimientoEn!, estilo: const TextStyle(fontSize: 12.5, color: Colores.texto2))),
+                              Flexible(child: Antiguedad(s.ultimoMovimientoEn!, estilo: TextStyle(fontSize: 12.5, color: Colores.texto2))),
                             ]),
                           ),
                         ),
@@ -209,7 +216,7 @@ class _FilaSinDeuda extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inactivo = x.situacion.inactivo;
-    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.md), side: const BorderSide(color: Colores.linea));
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.md), side: BorderSide(color: Colores.linea));
     return Material(
       color: Colores.superficie,
       shape: forma,
@@ -225,8 +232,8 @@ class _FilaSinDeuda extends StatelessWidget {
             Expanded(
               child: Text(x.cliente.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inactivo ? Colores.apagado : Colores.texto)),
             ),
-            if (sinEnviar) ...[const SizedBox(width: 8), const Etiqueta.pendiente()],
-            const SizedBox(width: 8),
+            if (sinEnviar) ...[SizedBox(width: 8), const Etiqueta.pendiente()],
+            SizedBox(width: 8),
             if (inactivo) const Etiqueta.apagada('Inactivo') else const MarcaSaldado(),
           ]),
         ),
@@ -246,7 +253,7 @@ class _Acordeon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.md), side: const BorderSide(color: Colores.linea));
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.md), side: BorderSide(color: Colores.linea));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Semantics(
         button: true,
@@ -269,7 +276,7 @@ class _Acordeon extends StatelessWidget {
                   AnimatedRotation(
                     turns: abierto ? 0.5 : 0,
                     duration: const Duration(milliseconds: 200),
-                    child: const SizedBox(width: 32, height: 32, child: Center(child: Icono(Ic.chevronDown, tamano: 18, color: Colores.texto2))),
+                    child: SizedBox(width: 32, height: 32, child: Center(child: Icono(Ic.chevronDown, tamano: 18, color: Colores.texto2))),
                   ),
                 ]),
               ),

@@ -41,7 +41,14 @@ class Notificacion {
   final String? clienteId;
   final DateTime creadaEn;
   final bool leida;
-  const Notificacion(this.id, this.tipo, this.titulo, this.mensaje, this.clienteId, this.creadaEn, this.leida);
+
+  /// Datos estructurados (avisos de movimientos: cliente, conceptos, responsable y fecha).
+  final Map<String, dynamic>? datos;
+  const Notificacion(this.id, this.tipo, this.titulo, this.mensaje, this.clienteId, this.creadaEn, this.leida, [this.datos]);
+
+  /// Texto para mostrar. Los avisos de movimientos se arman aquí, con la hora local del
+  /// celular: cliente, conceptos, responsable y fecha (sin ids ni códigos).
+  String get cuerpo => cuerpoNotificacion(tipo, mensaje, datos);
 
   factory Notificacion.fromJson(Map<String, dynamic> j) => Notificacion(
         j['id'] as int,
@@ -51,7 +58,19 @@ class Notificacion {
         j['cliente_id'] as String?,
         DateTime.parse(j['creada_en'] as String),
         j['leida_en'] != null,
+        (j['datos'] as Map?)?.cast<String, dynamic>(),
       );
+}
+
+String cuerpoNotificacion(String tipo, String mensaje, Map<String, dynamic>? datos) {
+  if (tipo != 'movimiento' || datos == null) return mensaje;
+  final detalles = detallesDesdeJson(datos['detalles']) ?? const <Detalle>[];
+  final fecha = DateTime.tryParse(datos['fecha'] as String? ?? '');
+  return [
+    datos['cliente'] as String? ?? '',
+    describirDetalles(detalles),
+    [datos['responsable'] as String? ?? '', if (fecha != null) formatoFechaHora(fecha)].where((x) => x.isNotEmpty).join(' · '),
+  ].where((x) => x.isNotEmpty).join('\n');
 }
 
 /// Estado de la app: sesión, datos (copia del servidor + operaciones sin enviar),
@@ -106,7 +125,17 @@ class EstadoApp extends ChangeNotifier {
 
   /* ======================= Arranque ======================= */
 
+  /// Tema claro (se elige en Ajustes y se guarda en el celular).
+  var modoClaro = false;
+
+  Future<void> cambiarModoClaro(bool claro) async {
+    modoClaro = claro;
+    notifyListeners();
+    await almacen.escribir('tema', claro ? 'claro' : 'oscuro');
+  }
+
   Future<void> cargar({required String servidorPorDefecto}) async {
+    modoClaro = await almacen.leer('tema') == 'claro';
     servidor = await almacen.leer('servidor') ?? servidorPorDefecto;
     api.baseUrl = servidor;
     final u = await almacen.leer('usuario');
@@ -374,6 +403,22 @@ class EstadoApp extends ChangeNotifier {
     await _guardarDelServidor((r['cliente'] as Map).cast());
   }
 
+  /// Elimina un cliente desactivado (solo administradores). [nombre] es la confirmación escrita.
+  Future<void> eliminarCliente(String id, String nombre) async {
+    final c = _clientes[id];
+    if (c == null) throw const Fallo('El cliente no existe.');
+    if (!esAdmin) throw const Fallo('Solo un administrador puede eliminar clientes.');
+    final error = comprobarEliminacion(c);
+    if (error != null) throw Fallo(error);
+    if (!nombreConfirmado(c, nombre)) throw const Fallo('El nombre escrito no coincide con el del cliente.');
+    await _exigirSinCola(id);
+    await enLineaObligatorio((api) => api.delete('/clientes/$id', {'nombre': nombre}));
+    await almacen.eliminarClientes([id]);
+    _copia.remove(id);
+    _reconstruir();
+    notifyListeners();
+  }
+
   /// Modifica el último movimiento del cliente. Devuelve (reabierta, saldada).
   Future<(bool, bool)> editarMovimiento(String clienteId, String movimientoId, List<Detalle> detalles, String notas) async {
     final c = _clientes[clienteId];
@@ -422,6 +467,7 @@ class EstadoApp extends ChangeNotifier {
       while (true) {
         final r = await api.get('/sync', {'desde': '$cursor'});
         await almacen.guardarClientes([for (final c in r['clientes'] as List) (c as Map).cast<String, dynamic>()]);
+        await almacen.eliminarClientes([for (final id in r['eliminados'] as List? ?? const []) id as String]);
         cursor = r['cursor'] as int;
         await almacen.escribir('cursor', '$cursor');
         if (r['hay_mas'] != true) break;
@@ -463,7 +509,14 @@ class EstadoApp extends ChangeNotifier {
       // Las más antiguas primero, para que la más reciente quede arriba en la barra.
       for (final n in lista.reversed) {
         if ((n['id'] as int) > ultima && n['leida_en'] == null) {
-          await notificador.mostrar(n['id'] as int, n['titulo'] as String, n['mensaje'] as String? ?? '');
+          final datos = (n['datos'] as Map?)?.cast<String, dynamic>();
+          final tipo = n['tipo'] as String? ?? '';
+          try {
+            await notificador.mostrar(n['id'] as int, n['titulo'] as String, cuerpoNotificacion(tipo, n['mensaje'] as String? ?? '', datos),
+                clienteId: n['cliente_id'] as String?, movimiento: tipo == 'movimiento');
+          } catch (error) {
+            debugPrint('No se pudo mostrar la notificación ${n['id']}: $error');
+          }
         }
       }
     }

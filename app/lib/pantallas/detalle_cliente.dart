@@ -9,8 +9,10 @@ import 'formulario_cliente.dart';
 import 'movimiento.dart';
 
 /// Detalle, como `js/views/detail.js`: resumen compacto de la deuda actual y deudas en
-/// acordeones con su historial. Ver datos, Editar y Desactivar están en el menú kebab.
+/// acordeones con su historial. Ver datos, Editar, Desactivar y (solo administradores,
+/// cliente desactivado) Eliminar están en el menú kebab.
 /// Solo el último movimiento del cliente tiene el botón Editar (requiere conexión).
+/// Tocar o mantener pulsado un movimiento muestra lo que se debía justo después de él.
 class PantallaDetalleCliente extends StatelessWidget {
   final String clienteId;
   const PantallaDetalleCliente(this.clienteId, {super.key});
@@ -49,6 +51,7 @@ class PantallaDetalleCliente extends StatelessWidget {
         OpcionMenu('Ver datos', Ic.idcard, () => mostrarDialogo<void>(context, (_) => _DialogoDatos(c))),
         OpcionMenu('Editar', Ic.pencil, () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaFormularioCliente(cliente: c)))),
         OpcionMenu(c.activo ? 'Desactivar' : 'Reactivar', Ic.power, () => _cambiarEstado(context, e, c)),
+        if (e.esAdmin && !c.activo) OpcionMenu('Eliminar', Ic.trash, () => _eliminar(context, e, c)),
       ],
       hijos: [
         _Resumen(c, sinEnviar: c.pendiente || e.enColaDe(c.id).isNotEmpty),
@@ -61,6 +64,19 @@ class PantallaDetalleCliente extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  /// Pide escribir el nombre del cliente antes de eliminarlo (requiere conexión).
+  Future<void> _eliminar(BuildContext context, EstadoApp e, Cliente c) async {
+    final nombre = await mostrarDialogo<String>(context, (_) => _DialogoEliminar(c));
+    if (nombre == null || !context.mounted) return;
+    final hecho = await intentar(context, () async {
+      await e.eliminarCliente(c.id, nombre);
+      return true;
+    }, tituloError: 'No se pudo eliminar');
+    if (hecho != true || !context.mounted) return;
+    avisar(context, 'Cliente eliminado');
+    Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
   Future<void> _cambiarEstado(BuildContext context, EstadoApp e, Cliente c) async {
@@ -101,18 +117,18 @@ class _Resumen extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(c.nombre, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w400, height: 1.2)),
-                if (meta.isNotEmpty) ...[const SizedBox(height: 2), Text(meta, style: const TextStyle(fontSize: 12, color: Colores.apagado))],
+                if (meta.isNotEmpty) ...[const SizedBox(height: 2), Text(meta, style: TextStyle(fontSize: 12, color: Colores.apagado))],
               ]),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: 12),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: k.maxWidth * 0.5),
               child: Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.end, children: [
-                if (sinEnviar) const Etiqueta.pendiente(),
+                if (sinEnviar) Etiqueta.pendiente(),
                 if (!c.activo)
-                  const Etiqueta.apagada('Inactivo')
+                  Etiqueta.apagada('Inactivo')
                 else if (s.conDeuda)
-                  const Etiqueta.oscura('Con deuda')
+                  Etiqueta.oscura('Con deuda')
                 else
                   const Etiqueta.apagada('Sin deuda'),
               ]),
@@ -166,7 +182,7 @@ class _FichaSaldo extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(color: Colores.superficie2, borderRadius: BorderRadius.circular(Radios.sm), border: Border.all(color: Colores.linea)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Expanded(child: Text(etiqueta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colores.apagado))),
+          Expanded(child: Text(etiqueta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colores.apagado))),
           const SizedBox(width: 6),
           Text('$cantidad', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w300, height: 1.1, color: cantidad == 0 ? Colores.apagado : Colores.texto)),
         ]),
@@ -192,7 +208,7 @@ class _DeudaState extends State<_Deuda> {
     final k = widget.k;
     final movimientos = [...k.movimientos]..sort((a, b) => b.fecha.compareTo(a.fecha));
     final fechas = ['Inicio ${formatoFechaHora(k.creadoEn)}', if (!k.activo && k.canceladoEn != null) 'Saldada ${formatoFechaHora(k.canceladoEn!)}'];
-    const estiloEdad = TextStyle(fontSize: 12.5, color: Colores.apagado);
+    final estiloEdad = TextStyle(fontSize: 12.5, color: Colores.apagado);
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -211,13 +227,11 @@ class _DeudaState extends State<_Deuda> {
               child: Container(
                 constraints: const BoxConstraints(minHeight: 56),
                 padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
-                decoration: BoxDecoration(border: _abierta ? const Border(bottom: BorderSide(color: Colores.linea)) : null),
+                decoration: BoxDecoration(border: _abierta ? Border(bottom: BorderSide(color: Colores.linea)) : null),
                 child: Row(children: [
                   Expanded(
                     child: Row(children: [
-                      Flexible(child: Text(k.etiqueta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15))),
-                      const SizedBox(width: 10),
-                      const Icono(Ic.clock, tamano: 14, color: Colores.apagado),
+                      Icono(Ic.clock, tamano: 14, color: Colores.apagado),
                       const SizedBox(width: 5),
                       Flexible(
                         child: k.activo
@@ -226,13 +240,13 @@ class _DeudaState extends State<_Deuda> {
                       ),
                     ]),
                   ),
-                  const SizedBox(width: 10),
-                  k.activo ? const Etiqueta.oscura('Activa') : const Etiqueta.apagada('Saldada'),
+                  SizedBox(width: 10),
+                  k.activo ? Etiqueta.oscura('Activa') : const Etiqueta.apagada('Saldada'),
                   const SizedBox(width: 10),
                   AnimatedRotation(
                     turns: _abierta ? 0.5 : 0,
                     duration: const Duration(milliseconds: 200),
-                    child: const SizedBox(width: 30, height: 30, child: Center(child: Icono(Ic.chevronDown, tamano: 18, color: Colores.texto2))),
+                    child: SizedBox(width: 30, height: 30, child: Center(child: Icono(Ic.chevronDown, tamano: 18, color: Colores.texto2))),
                   ),
                 ]),
               ),
@@ -246,14 +260,14 @@ class _DeudaState extends State<_Deuda> {
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 4),
                 child: Row(children: [
-                  Expanded(child: Text(fechas.join(' · '), style: const TextStyle(fontSize: 12, color: Colores.apagado))),
-                  if (k.pendiente) ...[const SizedBox(width: 8), const Etiqueta.pendiente()],
+                  Expanded(child: Text(fechas.join(' · '), style: TextStyle(fontSize: 12, color: Colores.apagado))),
+                  if (k.pendiente) ...[SizedBox(width: 8), const Etiqueta.pendiente()],
                 ]),
               ),
               if (movimientos.isEmpty)
                 const EstadoVacio(icono: Ic.history, titulo: 'Sin movimientos')
               else
-                ListaPunteada([for (final m in movimientos) _Movimiento(m, editable: m.id == widget.ultimoId, clienteId: widget.clienteId)]),
+                ListaPunteada([for (final m in movimientos) _Movimiento(m, contrato: k, editable: m.id == widget.ultimoId, clienteId: widget.clienteId)]),
             ]),
           ),
       ]),
@@ -264,44 +278,64 @@ class _DeudaState extends State<_Deuda> {
 /// `.mov`: fecha, responsable, conceptos y observaciones.
 class _Movimiento extends StatelessWidget {
   final Movimiento m;
+  final Contrato contrato;
   final bool editable;
   final String clienteId;
-  const _Movimiento(this.m, {required this.editable, required this.clienteId});
+  const _Movimiento(this.m, {required this.contrato, required this.editable, required this.clienteId});
+
+  /// Popover con el saldo de la deuda justo después de este movimiento.
+  void _verSaldo(BuildContext context, Offset punto) {
+    final s = saldoHasta(contrato, m.id);
+    mostrarPopover(
+      context,
+      punto,
+      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text('Saldo', style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
+        const SizedBox(height: 2),
+        Text(formatoSoles(s.dinero), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w300, height: 1.15)),
+        if (s.totalBalones > 0) ...[const SizedBox(height: 10), FichasBalones(s)],
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final editar = editable && !m.pendiente;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (d) => _verSaldo(context, d.globalPosition),
+      onLongPressStart: (d) => _verSaldo(context, d.globalPosition),
+      child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 4,
-          children: [
-            Text(formatoFechaHora(m.fecha), style: const TextStyle(fontSize: 13.5)),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icono(Ic.user, tamano: 14, color: Colores.apagado),
-              const SizedBox(width: 6),
-              Flexible(child: Text(m.responsable, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colores.apagado))),
-              if (m.pendiente) ...[const SizedBox(width: 6), const Icono(Ic.cloudUp, tamano: 15, color: Colores.ambar)],
-              if (editable && !m.pendiente) ...[
-                const SizedBox(width: 6),
-                _BotonEditar(() => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaMovimiento(clienteId: clienteId, movimientoId: m.id)))),
+        // Fecha y responsable (pasan a dos líneas si no caben); el botón Editar, siempre a la derecha.
+        Row(children: [
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                Text(formatoFechaHora(m.fecha), style: const TextStyle(fontSize: 13.5)),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icono(Ic.user, tamano: 14, color: Colores.apagado),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(m.responsable, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colores.apagado))),
+                  if (m.pendiente) ...[const SizedBox(width: 6), Icono(Ic.cloudUp, tamano: 15, color: Colores.ambar)],
+                ]),
               ],
-            ]),
+            ),
+          ),
+          if (editar) ...[
+            const SizedBox(width: 8),
+            _BotonEditar(() => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaMovimiento(clienteId: clienteId, movimientoId: m.id)))),
           ],
-        ),
+        ]),
         const SizedBox(height: 10),
         for (final (i, d) in m.detalles.indexed) ...[
           if (i > 0) const SizedBox(height: 8),
-          Row(children: [
-            IconoConcepto(d.info),
-            const SizedBox(width: 12),
-            Expanded(child: Text(d.info.etiqueta, style: const TextStyle(fontSize: 13.5, color: Colores.texto2))),
-            const SizedBox(width: 12),
-            Text(valorDetalle(d), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: d.info.esDeuda ? Colores.verde : Colores.rojo)),
-          ]),
+          FilaConcepto(d),
         ],
         if (m.notas.isNotEmpty)
           Container(
@@ -309,12 +343,13 @@ class _Movimiento extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(color: Colores.superficie2, borderRadius: BorderRadius.circular(Radios.sm)),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Padding(padding: EdgeInsets.only(top: 2), child: Icono(Ic.note, tamano: 15, color: Colores.texto2)),
+              Padding(padding: EdgeInsets.only(top: 2), child: Icono(Ic.note, tamano: 15, color: Colores.texto2)),
               const SizedBox(width: 8),
-              Expanded(child: Text(m.notas, style: const TextStyle(fontSize: 13, color: Colores.texto2))),
+              Expanded(child: Text(m.notas, style: TextStyle(fontSize: 13, color: Colores.texto2))),
             ]),
           ),
       ]),
+      ),
     );
   }
 }
@@ -326,14 +361,14 @@ class _BotonEditar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: Colores.linea2));
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: Colores.linea2));
     return Material(
       color: Colors.transparent,
       shape: forma,
       child: InkWell(
         customBorder: forma,
         onTap: alPulsar,
-        child: const SizedBox(
+        child: SizedBox(
           height: 26,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 9),
@@ -371,7 +406,7 @@ class _DialogoDatos extends StatelessWidget {
         for (final (i, (icono, etiqueta, valor)) in filas.indexed)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
-            decoration: BoxDecoration(border: i < filas.length - 1 ? const Border(bottom: BorderSide(color: Colores.linea)) : null),
+            decoration: BoxDecoration(border: i < filas.length - 1 ? Border(bottom: BorderSide(color: Colores.linea)) : null),
             child: Row(children: [
               Container(
                 width: 34,
@@ -381,7 +416,7 @@ class _DialogoDatos extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               if (!angosto) ...[
-                SizedBox(width: 100, child: Text(etiqueta, style: const TextStyle(fontSize: 12.5, color: Colores.apagado))),
+                SizedBox(width: 100, child: Text(etiqueta, style: TextStyle(fontSize: 12.5, color: Colores.apagado))),
                 const SizedBox(width: 10),
               ],
               Expanded(child: Text(valor, style: const TextStyle(fontSize: 13.5))),
@@ -389,6 +424,63 @@ class _DialogoDatos extends StatelessWidget {
           ),
       ]),
       acciones: [Boton('Cerrar', alPulsar: () => Navigator.pop(context))],
+    );
+  }
+}
+
+/// Confirmación para eliminar: hay que escribir el nombre del cliente.
+class _DialogoEliminar extends StatefulWidget {
+  final Cliente c;
+  const _DialogoEliminar(this.c);
+  @override
+  State<_DialogoEliminar> createState() => _DialogoEliminarState();
+}
+
+class _DialogoEliminarState extends State<_DialogoEliminar> {
+  final _nombre = TextEditingController();
+
+  @override
+  void dispose() {
+    _nombre.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final coincide = nombreConfirmado(c, _nombre.text);
+    final movimientos = c.contratos.fold(0, (n, k) => n + k.movimientos.length);
+    return Modal(
+      icono: Ic.trash,
+      titulo: '¿Eliminar cliente?',
+      cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+          'Se borrarán ${c.nombre} y su historial (${plural(c.contratos.length, 'deuda', 'deudas')}, '
+          '${plural(movimientos, 'movimiento', 'movimientos')}). No se puede deshacer. Requiere conexión.',
+          style: TextStyle(fontSize: 13.5, height: 1.45, color: Colores.texto2),
+        ),
+        const SizedBox(height: 14),
+        Text.rich(
+          TextSpan(children: [
+            const TextSpan(text: 'Para confirmar, escribe '),
+            TextSpan(text: c.nombre, style: TextStyle(fontWeight: FontWeight.w500, color: Colores.texto)),
+          ]),
+          style: TextStyle(fontSize: 12.5, color: Colores.apagado),
+        ),
+        const SizedBox(height: 8),
+        Entrada(
+          controller: _nombre,
+          pista: 'Nombre del cliente',
+          mayusculas: true,
+          autocorregir: false,
+          compacto: true,
+          alCambiar: (_) => setState(() {}),
+        ),
+      ]),
+      acciones: [
+        Boton.secundario('Cancelar', alPulsar: () => Navigator.pop(context)),
+        Boton('Eliminar', icono: Ic.trash, alPulsar: coincide ? () => Navigator.pop(context, _nombre.text) : null),
+      ],
     );
   }
 }

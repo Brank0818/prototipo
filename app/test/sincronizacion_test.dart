@@ -107,10 +107,12 @@ void main() {
     await expectLater(lucia.editarMovimiento(id, mov.id, [const Detalle.dinero(pagoDinero, 1)], ''), throwsA(isA<Fallo>()));
   });
 
-  test('los trabajadores no ven la auditoría; los administradores sí', () async {
+  test('los trabajadores ven la auditoría de movimientos y deudas; los administradores, toda', () async {
     final lucia = await celular('trabajador');
     final admin = await celular('admin');
-    await expectLater(lucia.enLineaObligatorio((api) => api.get('/auditoria')), throwsA(isA<Fallo>()));
+    final propia = await lucia.enLineaObligatorio((api) => api.get('/auditoria'));
+    expect((propia['registros'] as List).map((r) => r['tipo']).toSet().difference({'movimiento', 'contrato'}), isEmpty);
+    expect((await lucia.enLineaObligatorio((api) => api.get('/auditoria', {'tipo': 'sincronizacion'})))['registros'], isEmpty);
     final r = await admin.enLineaObligatorio((api) => api.get('/auditoria', {'tipo': 'sincronizacion'}));
     expect((r['registros'] as List).first['accion'], 'Operación rechazada');
   });

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El icono de las notificaciones solo se usa desde Dart: sin esto el APK de release lo elimina. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notificacion,@drawable/ic_launcher_monocromo" />

@@ -35,10 +35,16 @@ Future<EstadoApp> estadoSinConexion(String rol) async {
 Widget app(EstadoApp e) => ChangeNotifierProvider.value(value: e, child: MaterialApp(theme: temaGlp(), home: const PantallaInicio()));
 
 void main() {
-  testWidgets('el trabajador no ve la pestaña de auditoría', (t) async {
+  testWidgets('el trabajador ve la auditoría solo de movimientos y deudas', (t) async {
     await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
     expect(find.text('Clientes'), findsWidgets);
-    expect(find.text('Auditoría'), findsNothing);
+    expect(find.text('Avisos'), findsNothing); // ya no es una pestaña
+    await t.tap(find.text('Auditoría'));
+    await t.pumpAndSettle();
+    expect(find.text('Movimientos'), findsOneWidget);
+    expect(find.text('Deudas'), findsOneWidget);
+    expect(find.text('Sesión'), findsNothing);
+    expect(find.text('Usuarios'), findsNothing);
   });
 
   testWidgets('el administrador sí ve la auditoría', (t) async {
@@ -90,6 +96,58 @@ void main() {
     expect(find.text('Sin enviar'), findsWidgets);
   });
 
+  testWidgets('conceptos del movimiento por columnas, popover de saldo y menú sin perfil', (t) async {
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(app(await estadoSinConexion(rolAdmin)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ROSA QUISPE'));
+    await t.pumpAndSettle();
+
+    // Kebab: opciones del cliente, sin mini perfil; «Eliminar» solo con el cliente desactivado.
+    await t.tap(find.byTooltip('Menú'));
+    await t.pumpAndSettle();
+    expect(find.text('Desactivar'), findsOneWidget);
+    expect(find.textContaining('@lucia'), findsNothing);
+    expect(find.text('Eliminar'), findsNothing);
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+
+    // Tocar un movimiento muestra lo que se debía justo después de él.
+    await t.tap(find.text('Debe efectivo'));
+    await t.pumpAndSettle();
+    expect(find.text('Saldo'), findsOneWidget);
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    expect(find.text('Saldo'), findsNothing);
+
+    await t.tap(find.text('Nuevo movimiento'));
+    await t.pumpAndSettle();
+    expect(find.text('S/ 120.00'), findsOneWidget); // mini resumen en lugar de «Deuda DE-0001 · desde …»
+    expect(find.text('Agregar concepto'), findsNothing);
+    // Ningún concepto elegido de entrada.
+    expect(find.widgetWithText(Campo, 'Importe'), findsNothing);
+    expect(find.widgetWithText(Campo, 'Tipo de balón'), findsNothing);
+
+    // Dos conceptos de la misma columna: importe y balones.
+    await t.tap(find.text('Debe efectivo'));
+    await t.tap(find.text('Debe balon(es)'));
+    await t.pump();
+    expect(find.widgetWithText(Campo, 'Importe'), findsOneWidget);
+    expect(find.widgetWithText(Campo, 'Tipo de balón'), findsOneWidget);
+
+    // Uno de la otra columna deja solo ese.
+    await t.tap(find.text('Entrega balon(es)'));
+    await t.pump();
+    expect(find.widgetWithText(Campo, 'Importe'), findsNothing);
+    expect(find.widgetWithText(Campo, 'Tipo de balón'), findsOneWidget);
+    await t.tap(find.text('Pago efectivo'));
+    await t.pump();
+    expect(find.widgetWithText(Campo, 'Importe'), findsOneWidget);
+    expect(find.widgetWithText(Campo, 'Tipo de balón'), findsOneWidget);
+  });
+
   testWidgets('todas las pantallas caben en un celular angosto (360 dp)', (t) async {
     t.view.physicalSize = const Size(720, 1400);
     t.view.devicePixelRatio = 2;
@@ -99,7 +157,7 @@ void main() {
       await e.sincronizar();
       // Cliente nuevo sin conexión con una deuda nueva (etiquetas «Sin enviar» y «Deuda nueva»).
       final id = await e.registrarCliente(const DatosCliente(nombre: 'Restaurante El Buen Sabor S.A.C.', tipoDoc: 'RUC', numDoc: '20512345678', telefono: '01 456 7890'));
-      final r = await e.registrarMovimiento(id, [const Detalle.dinero(deudaDinero, 8500000), const Detalle.balones(deudaBalon, '45', 3), const Detalle.balones(deudaBalon, '10', 12)], 'Instalación inicial de cocina');
+      final r = await e.registrarMovimiento(id, [const Detalle.dinero(deudaDinero, 8500000), const Detalle.balones(deudaBalon, '45', 3)], 'Instalación inicial de cocina');
       expect(r.enCola, isTrue);
       expect(contratoActivo(e.cliente(id)!)!.codigo, isNull);
     });
@@ -113,20 +171,55 @@ void main() {
     await t.pumpAndSettle();
     expect(t.takeException(), isNull, reason: 'Detalle del cliente');
     expect(find.text('Detalle del cliente'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('Deuda nueva'), 200, scrollable: find.byType(Scrollable).last);
-    expect(find.text('Deuda nueva'), findsOneWidget);
-    expect(find.text('Instalación inicial de cocina'), findsOneWidget);
+    // La cabecera de la deuda ya no muestra su código («Deuda nueva» mientras no se envía).
+    await t.scrollUntilVisible(find.text('Instalación inicial de cocina'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Deuda nueva'), findsNothing);
     expect(t.takeException(), isNull, reason: 'Deudas del cliente');
     await t.tap(find.byTooltip('Back'));
     await t.pumpAndSettle();
-    for (final pestana in ['Resumen', 'Avisos', 'Auditoría', 'Ajustes']) {
+    // Avisos se abre desde el menú kebab.
+    await t.tap(find.byTooltip('Menú'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Avisos'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull, reason: 'Avisos');
+    await t.tap(find.byTooltip('Back'));
+    await t.pumpAndSettle();
+    for (final pestana in ['Resumen', 'Auditoría', 'Ajustes']) {
       await t.tap(find.text(pestana).last);
       await t.pumpAndSettle();
       final error = t.takeException();
       expect(error, isNull, reason: 'Pantalla $pestana: $error');
     }
-    await t.scrollUntilVisible(find.text('Usuarios y sesiones'), 200, scrollable: find.byType(Scrollable).last);
+    await t.scrollUntilVisible(find.text('Modo claro'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Usuarios y sesiones'), findsOneWidget);
+    expect(find.text('Cerrar sesión'), findsNothing); // sin la tarjeta de sesión (está en el menú)
     expect(find.textContaining('por enviar'), findsWidgets);
+
+    // Modo claro: se aplica, se guarda y toda la app se redibuja sin errores.
+    addTearDown(() => Colores.usar(claro: false));
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect(Colores.claro, isTrue);
+    expect(e.modoClaro, isTrue);
+    expect(await e.almacen.leer('tema'), 'claro');
+    for (final pestana in ['Clientes', 'Resumen', 'Auditoría', 'Ajustes']) {
+      await t.tap(find.text(pestana).last);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull, reason: 'Modo claro · $pestana');
+    }
+  });
+
+  test('aviso de movimiento: cliente, conceptos, responsable y fecha, sin códigos', () {
+    final fecha = DateTime.utc(2026, 12, 10, 15, 30);
+    final texto = cuerpoNotificacion('movimiento', 'respaldo', {
+      'cliente': 'ROSA QUISPE',
+      'detalles': [const Detalle.dinero(deudaDinero, 4500).toJson(), const Detalle.balones(deudaBalon, '10', 2).toJson()],
+      'responsable': 'Lucía Paredes',
+      'fecha': fecha.toIso8601String(),
+    });
+    expect(texto.split('\n'), ['ROSA QUISPE', 'Debe efectivo S/ 45.00, Debe balon(es) 2 × 10 kg', 'Lucía Paredes · ${formatoFechaHora(fecha)}']);
+    expect(texto, isNot(contains('DE-')));
+    expect(cuerpoNotificacion('rechazo', 'Texto del servidor', null), 'Texto del servidor');
   });
 }

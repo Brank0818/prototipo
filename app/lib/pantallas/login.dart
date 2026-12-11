@@ -82,12 +82,12 @@ class _PantallaLoginState extends State<PantallaLogin> {
                     const SizedBox(height: 30),
                     const Text('¡Hola!', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300, height: 1.2, letterSpacing: -0.34)),
                     const SizedBox(height: 4),
-                    const Text('Control de deudas de dinero y balones', style: TextStyle(fontSize: 14, color: Colores.texto2)),
+                    Text('Control de deudas de dinero y balones', style: TextStyle(fontSize: 14, color: Colores.texto2)),
                     const SizedBox(height: 22),
                     const AspectRatio(aspectRatio: 320 / 176, child: CustomPaint(painter: _Ilustracion())),
                     const SizedBox(height: 16),
                     if (e.sesionExpirada)
-                      const AlertaFormulario('Tu sesión terminó. Vuelve a entrar: lo registrado sin conexión sigue guardado en este celular.',
+                      AlertaFormulario('Tu sesión terminó. Vuelve a entrar: lo registrado sin conexión sigue guardado en este celular.',
                           color: Colores.acento, fondo: Colores.acentoSuave, icono: Ic.info),
                     Container(
                       padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
@@ -140,11 +140,11 @@ class _PantallaLoginState extends State<PantallaLogin> {
                                 child: Text.rich(
                                   TextSpan(children: [
                                     TextSpan(text: _verServidor ? 'Ocultar servidor\n' : 'Servidor\n'),
-                                    TextSpan(text: host == null || host.isEmpty ? e.servidor : host, style: const TextStyle(color: Colores.texto, fontWeight: FontWeight.w500)),
+                                    TextSpan(text: host == null || host.isEmpty ? e.servidor : host, style: TextStyle(color: Colores.texto, fontWeight: FontWeight.w500)),
                                   ]),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12, height: 1.5, color: Colores.apagado),
+                                  style: TextStyle(fontSize: 12, height: 1.5, color: Colores.apagado),
                                 ),
                               ),
                             ),
@@ -174,10 +174,10 @@ class _Marca extends StatelessWidget {
           width: 38,
           height: 38,
           decoration: BoxDecoration(color: Colores.acento, borderRadius: BorderRadius.circular(11)),
-          child: const Center(child: Icono(Ic.cylinder, tamano: 21, grosor: 1.9, color: Colores.acentoTinta)),
+          child: Center(child: Icono(Ic.cylinder, tamano: 21, grosor: 1.9, color: Colores.acentoTinta)),
         ),
         const SizedBox(width: 12),
-        const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('GLP Control', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, height: 1.2)),
           Text('Deudas de clientes', style: TextStyle(fontSize: 12, color: Colores.apagado, height: 1.2)),
         ]),
@@ -202,12 +202,12 @@ class _BotonFlecha extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Text('Ingresar', style: TextStyle(fontWeight: FontWeight.w500, color: Colores.acentoTinta)),
+                Text('Ingresar', style: TextStyle(fontWeight: FontWeight.w500, color: Colores.acentoTinta)),
                 const SizedBox(width: 8),
                 if (cargando)
-                  const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colores.acentoTinta))
+                  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colores.acentoTinta))
                 else
-                  const Icono(Ic.arrowRight, tamano: 18, grosor: 2, color: Colores.acentoTinta),
+                  Icono(Ic.arrowRight, tamano: 18, grosor: 2, color: Colores.acentoTinta),
               ]),
             ),
           ),
@@ -231,17 +231,17 @@ class _Ilustracion extends CustomPainter {
     // drop-shadow(0 20px 40px rgba(0,0,0,.5))
     canvas.drawRRect(tarjeta.shift(const Offset(0, 20)),
         Paint()
-          ..color = const Color(0x80000000)
+          ..color = Colores.claro ? const Color(0x24000000) : const Color(0x80000000)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20));
     canvas.drawRRect(
         tarjeta,
         Paint()
-          ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF191921), Color(0xFF111117)])
+          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colores.superficie2, Colores.superficie])
               .createShader(const Rect.fromLTWH(0, 0, 320, 176)));
     canvas.drawRRect(
         tarjeta,
         Paint()
-          ..color = const Color(0xFF26262F)
+          ..color = Colores.linea
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5);
 
@@ -269,23 +269,23 @@ class _Ilustracion extends CustomPainter {
       tp.paint(canvas, Offset(centro ? x - tp.width / 2 : x, y - base));
     }
 
-    const gris = Color(0xFF7F7F8C);
+    final gris = Colores.apagado;
     texto('Deuda de balones', 62, 30, 11, gris);
     texto('Balón 10 kg', 62, 46, 15, Colores.texto);
     texto('Saldo pendiente', 18, 84, 11, gris);
     texto('S/ 1,328', 18, 118, 34, Colores.texto,
-        peso: FontWeight.w300, mas: const [TextSpan(text: '.00', style: TextStyle(fontSize: 20, color: Color(0xFF8C8C99)))]);
+        peso: FontWeight.w300, mas: [TextSpan(text: '.00', style: TextStyle(fontSize: 20, color: Colores.apagado))]);
     texto('12.4% cobrado', 36, 144, 12, Colores.verde);
 
     canvas.drawCircle(const Offset(25, 140), 6, Paint()..color = Colores.verde);
     canvas.drawPath(rutaSvg('M22.4 140.2l1.8 1.8 3.4-3.6'), trazo(Colores.fondo, 1.6));
 
     // Botón de flecha arriba a la derecha.
-    canvas.drawCircle(const Offset(294, 34), 14, trazo(const Color(0xFF2E2E39), 1.5));
+    canvas.drawCircle(const Offset(294, 34), 14, trazo(Colores.linea2, 1.5));
     canvas.drawPath(rutaSvg('M289.5 38.5l9-9M291 29.5h7.5V37'), trazo(Colores.texto, 1.6));
 
     // Línea base punteada.
-    final base = trazo(const Color(0xFF3B3B48), 1.2)..strokeCap = StrokeCap.butt;
+    final base = trazo(Colores.linea2, 1.2)..strokeCap = StrokeCap.butt;
     for (var x = 150.0; x < 320; x += 7) {
       canvas.drawLine(Offset(x, 140), Offset(x + 3, 140), base);
     }
@@ -303,8 +303,8 @@ class _Ilustracion extends CustomPainter {
 
     // Globo «+S/ 245».
     final globo = RRect.fromRectAndRadius(const Rect.fromLTWH(214, 78, 56, 20), const Radius.circular(7));
-    canvas.drawRRect(globo, Paint()..color = const Color(0xFF1E1E27));
-    canvas.drawRRect(globo, trazo(const Color(0xFF2E2E39), 1));
+    canvas.drawRRect(globo, Paint()..color = Colores.superficie3);
+    canvas.drawRRect(globo, trazo(Colores.linea2, 1));
     texto('+S/ 245', 242, 92, 11, Colores.texto, centro: true);
 
     canvas.restore();

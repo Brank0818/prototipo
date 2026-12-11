@@ -6,12 +6,11 @@ import '../tema.dart';
 import '../widgets/comunes.dart';
 import 'ajustes.dart';
 import 'auditoria.dart';
-import 'avisos.dart';
 import 'clientes.dart';
 import 'resumen.dart';
 
 /// Navegación principal: las pestañas con la barra inferior flotante del prototipo.
-/// Los trabajadores no ven la pestaña de auditoría.
+/// Avisos se abre desde el menú kebab de las pestañas.
 class PantallaInicio extends StatefulWidget {
   const PantallaInicio({super.key});
   @override
@@ -36,7 +35,6 @@ class _PantallaInicioState extends State<PantallaInicio> {
 
   static Widget _pantalla(String id) => switch (id) {
         'resumen' => const PantallaResumen(),
-        'avisos' => const PantallaAvisos(),
         'auditoria' => const PantallaAuditoria(),
         'ajustes' => const PantallaAjustes(),
         _ => const PantallaClientes(),
@@ -54,7 +52,14 @@ class _PantallaInicioState extends State<PantallaInicio> {
           backgroundColor: Colores.fondo,
           body: Stack(children: [
             IndexedStack(index: ids.indexOf(activa), children: [for (final id in ids) _pantalla(id)]),
-            NavegacionInferior(activa: activa, alElegir: (id) => _pestana.value = id),
+            NavegacionInferior(
+              activa: activa,
+              alElegir: (id) {
+                // Las pestañas siguen montadas: sin esto el buscador conservaría el foco (y el teclado).
+                FocusManager.instance.primaryFocus?.unfocus();
+                _pestana.value = id;
+              },
+            ),
           ]),
         );
       },

@@ -13,6 +13,7 @@ List<Forma> _icono(String tipo) => switch (tipo) {
       'aviso' => Ic.warning,
       'deuda_antigua' => Ic.hourglass,
       'usuario' => Ic.shield,
+      'movimiento' => Ic.cylinder,
       _ => Ic.bell,
     };
 
@@ -32,7 +33,7 @@ class PantallaAvisos extends StatelessWidget {
     final rechazadas = e.rechazadas;
     return Pantalla(
       titulo: 'Avisos',
-      espacioNav: true,
+      atras: true,
       estrecho: true,
       alRefrescar: e.sincronizar,
       menuTitulo: 'Avisos',
@@ -69,7 +70,7 @@ class PantallaAvisos extends StatelessWidget {
             icono: _icono(n.tipo),
             color: _color(n.tipo),
             titulo: n.titulo,
-            mensaje: n.mensaje,
+            mensaje: n.cuerpo,
             fecha: formatoFechaHora(n.creadaEn),
             sinLeer: !n.leida,
             alPulsar: () async {
@@ -121,11 +122,11 @@ class _Aviso extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Expanded(child: Text(titulo, style: TextStyle(fontSize: 14.5, fontWeight: sinLeer ? FontWeight.w500 : FontWeight.w400))),
-                    if (sinLeer) Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colores.acento, shape: BoxShape.circle)),
+                    if (sinLeer) Container(width: 8, height: 8, decoration: BoxDecoration(color: Colores.acento, shape: BoxShape.circle)),
                   ]),
-                  Text(mensaje, style: const TextStyle(fontSize: 13, color: Colores.texto2)),
+                  Text(mensaje, style: TextStyle(fontSize: 13, color: Colores.texto2)),
                   const SizedBox(height: 2),
-                  Text(fecha, style: const TextStyle(fontSize: 11.5, color: Colores.apagado)),
+                  Text(fecha, style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
                 ]),
               ),
             ]),
@@ -152,13 +153,13 @@ class _Rechazada extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(child: Text(nombre, style: const TextStyle(fontSize: 15))),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           const Etiqueta.roja('Rechazada'),
         ]),
         const SizedBox(height: 4),
-        Text('$que · ${formatoFechaHora(p.fecha)}', style: const TextStyle(fontSize: 12.5, color: Colores.texto2)),
+        Text('$que · ${formatoFechaHora(p.fecha)}', style: TextStyle(fontSize: 12.5, color: Colores.texto2)),
         AlertaFormulario(p.motivo ?? ''),
-        const Text('No se aplicó en el servidor. Un administrador puede revisarlo en «Operaciones por revisar».',
+        Text('No se aplicó en el servidor. Un administrador puede revisarlo en «Operaciones por revisar».',
             style: TextStyle(color: Colores.apagado, fontSize: 12)),
         const SizedBox(height: 12),
         Align(alignment: Alignment.centerRight, child: Boton.secundario('Entendido, quitar', pequeno: true, alPulsar: () => e.descartarRechazada(p.id))),
@@ -254,23 +255,23 @@ class _PantallaRevisionState extends State<PantallaRevision> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(child: Text(op['cliente_nombre'] as String? ?? (datos['nombre'] as String? ?? 'Cliente').toUpperCase(), style: const TextStyle(fontSize: 15))),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           if (resuelta)
-            const Etiqueta.apagada('Revisada')
+            Etiqueta.apagada('Revisada')
           else if (rechazada)
             const Etiqueta.roja('Rechazada')
           else
-            const Etiqueta('Con aviso', color: Colores.ambar, fondo: Colores.ambarSuave),
+            Etiqueta('Con aviso', color: Colores.ambar, fondo: Colores.ambarSuave),
         ]),
         const SizedBox(height: 4),
-        Text(que, style: const TextStyle(fontSize: 13, color: Colores.texto2)),
-        Text('${op['usuario_nombre']}${fecha == null ? '' : ' · ${formatoFechaHora(fecha)}'}', style: const TextStyle(color: Colores.apagado, fontSize: 12)),
+        Text(que, style: TextStyle(fontSize: 13, color: Colores.texto2)),
+        Text('${op['usuario_nombre']}${fecha == null ? '' : ' · ${formatoFechaHora(fecha)}'}', style: TextStyle(color: Colores.apagado, fontSize: 12)),
         if (motivo.isNotEmpty)
           AlertaFormulario(motivo,
               color: rechazada ? Colores.rojo : Colores.ambar, fondo: rechazada ? Colores.rojoSuave : Colores.ambarSuave, icono: rechazada ? Ic.alert : Ic.warning),
         if (resuelta)
           Text('Revisada por ${op['resuelta_por']}${(op['nota_resolucion'] as String? ?? '').isEmpty ? '' : ': ${op['nota_resolucion']}'}',
-              style: const TextStyle(color: Colores.texto2, fontSize: 12))
+              style: TextStyle(color: Colores.texto2, fontSize: 12))
         else if (admin)
           Align(alignment: Alignment.centerRight, child: Boton.secundario('Marcar como revisada', pequeno: true, icono: Ic.check, alPulsar: () => _resolver(op))),
       ]),

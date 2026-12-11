@@ -123,6 +123,17 @@ abstract final class Ic {
   static const warning = [Trazo('M10.3 4.4L2.9 17.5A2 2 0 004.6 20.5h14.8a2 2 0 001.7-3L13.7 4.4a2 2 0 00-3.4 0z'), Trazo('M12 9.5v4.2'), Trazo('M12 17v.01')];
   static const listCheck = [Trazo('M4 7l1.6 1.6L8.6 5.6'), Trazo('M11.5 7.2h8.5'), Trazo('M4 15l1.6 1.6 3-3'), Trazo('M11.5 15.2h8.5')];
   static const hourglass = [Trazo('M7 3.5h10'), Trazo('M7 20.5h10'), Trazo('M8 3.5c0 4.2 8 4.8 8 8.5s-8 4.3-8 8.5'), Trazo('M16 3.5c0 4.2-8 4.8-8 8.5s8 4.3 8 8.5')];
+  static const sun = [
+    Circulo(12, 12, 4),
+    Trazo('M12 2.5v2'),
+    Trazo('M12 19.5v2'),
+    Trazo('M2.5 12h2'),
+    Trazo('M19.5 12h2'),
+    Trazo('M5.3 5.3l1.4 1.4'),
+    Trazo('M17.3 17.3l1.4 1.4'),
+    Trazo('M5.3 18.7l1.4-1.4'),
+    Trazo('M17.3 6.7l1.4-1.4'),
+  ];
   static const eye = [Trazo('M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'), Circulo(12, 12, 3)];
 }
 

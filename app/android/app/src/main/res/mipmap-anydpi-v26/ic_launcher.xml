@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono adaptable (Android 8+): el balón del concepto «Debe balon(es)» sobre fondo lavanda. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_fondo"/>
+    <foreground android:drawable="@drawable/ic_launcher_frente"/>
+    <monochrome android:drawable="@drawable/ic_launcher_monocromo"/>
+</adaptive-icon>

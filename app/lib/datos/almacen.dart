@@ -66,6 +66,9 @@ class Pendiente {
 abstract class Almacen {
   Future<Map<String, Map<String, dynamic>>> clientes();
   Future<void> guardarClientes(List<Map<String, dynamic>> clientes);
+
+  /// Quita de la copia local los clientes que se eliminaron en el servidor.
+  Future<void> eliminarClientes(Iterable<String> ids);
   Future<List<Pendiente>> pendientes();
   Future<void> agregarPendiente(Pendiente p);
   Future<void> rechazarPendiente(String id, String motivo);
@@ -110,6 +113,15 @@ class AlmacenSqlite implements Almacen {
     final lote = _db.batch();
     for (final c in clientes) {
       lote.insert('clientes', {'id': c['id'], 'version': c['version'] ?? 0, 'json': jsonEncode(c)}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await lote.commit(noResult: true);
+  }
+
+  @override
+  Future<void> eliminarClientes(Iterable<String> ids) async {
+    final lote = _db.batch();
+    for (final id in ids) {
+      lote.delete('clientes', where: 'id = ?', whereArgs: [id]);
     }
     await lote.commit(noResult: true);
   }
@@ -186,6 +198,9 @@ class AlmacenMemoria implements Almacen {
       _clientes[c['id'] as String] = jsonDecode(jsonEncode(c)) as Map<String, dynamic>;
     }
   }
+
+  @override
+  Future<void> eliminarClientes(Iterable<String> ids) async => ids.forEach(_clientes.remove);
 
   @override
   Future<List<Pendiente>> pendientes() async => List.of(_pendientes);

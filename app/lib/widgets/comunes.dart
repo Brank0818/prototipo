@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../datos/estado.dart';
+import '../pantallas/avisos.dart';
 import '../tema.dart';
 import 'iconos.dart';
 
@@ -24,8 +25,8 @@ export 'iconos.dart';
 List<(String, String, List<Forma>)> pestanasDe({required bool admin}) => [
       ('clientes', 'Clientes', Ic.users),
       ('resumen', 'Resumen', Ic.chart),
-      ('avisos', 'Avisos', Ic.bell),
-      if (admin) ('auditoria', 'Auditoría', Ic.audit),
+      // Los trabajadores ven la auditoría de movimientos y deudas (lo limita el servidor).
+      ('auditoria', 'Auditoría', Ic.audit),
       ('ajustes', 'Ajustes', Ic.sliders),
     ];
 
@@ -39,6 +40,7 @@ abstract final class Navegacion {
   }
 
   static void ir(BuildContext context, String id) {
+    FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).popUntil((r) => r.isFirst);
     _pestana?.value = id;
   }
@@ -53,7 +55,6 @@ class NavegacionInferior extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = context.watch<EstadoApp>();
-    final avisos = e.noLeidas + e.rechazadas.length;
     final abajo = MediaQuery.paddingOf(context).bottom;
     return Positioned(
       left: 16,
@@ -84,7 +85,6 @@ class NavegacionInferior extends StatelessWidget {
                           etiqueta: etiqueta,
                           icono: icono,
                           activo: id == activa,
-                          insignia: id == 'avisos' ? avisos : 0,
                           alPulsar: () => alElegir(id),
                         ),
                       ),
@@ -104,9 +104,8 @@ class _ItemNav extends StatelessWidget {
   final String etiqueta;
   final List<Forma> icono;
   final bool activo;
-  final int insignia;
   final VoidCallback alPulsar;
-  const _ItemNav({required this.etiqueta, required this.icono, required this.activo, required this.insignia, required this.alPulsar});
+  const _ItemNav({required this.etiqueta, required this.icono, required this.activo, required this.alPulsar});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -119,22 +118,7 @@ class _ItemNav extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radios.md),
             onTap: alPulsar,
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Stack(clipBehavior: Clip.none, children: [
-                Icono(icono, color: activo ? Colores.acento : Colores.apagado),
-                if (insignia > 0)
-                  Positioned(
-                    right: -9,
-                    top: -6,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 16),
-                      height: 16,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: Colores.acento, borderRadius: BorderRadius.circular(8)),
-                      child: Text('$insignia', style: const TextStyle(fontSize: 10, height: 1, fontWeight: FontWeight.w600, color: Colores.acentoTinta)),
-                    ),
-                  ),
-              ]),
+              Icono(icono, color: activo ? Colores.acento : Colores.apagado),
               const SizedBox(height: 4),
               Text(etiqueta,
                   maxLines: 1,
@@ -225,7 +209,7 @@ class Pantalla extends StatelessWidget {
           Expanded(child: lista),
           if (pie != null)
             Container(
-              decoration: const BoxDecoration(color: Colores.fondo, border: Border(top: BorderSide(color: Colores.linea))),
+              decoration: BoxDecoration(color: Colores.fondo, border: Border(top: BorderSide(color: Colores.linea))),
               padding: EdgeInsets.only(top: 12, bottom: 12 + (MediaQuery.viewInsetsOf(context).bottom > 0 ? 0 : abajo)),
               child: LayoutBuilder(builder: (context, k) {
                 final lado = math.max(16.0, (k.maxWidth - (estrecho ? 700 : 1120)) / 2);
@@ -252,7 +236,7 @@ class BarraSuperior extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.fromLTRB(16, 14 + MediaQuery.paddingOf(context).top, 16, 12),
-        decoration: const BoxDecoration(color: Colores.fondo, border: Border(bottom: BorderSide(color: Colores.linea))),
+        decoration: BoxDecoration(color: Colores.fondo, border: Border(bottom: BorderSide(color: Colores.linea))),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
@@ -305,7 +289,7 @@ class _CajaIcono extends StatelessWidget {
     final lado = pequeno ? 34.0 : 40.0;
     final forma = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(pequeno ? 9 : Radios.sm),
-      side: redondo || pequeno ? const BorderSide(color: Colores.linea2) : BorderSide.none,
+      side: redondo || pequeno ? BorderSide(color: Colores.linea2) : BorderSide.none,
     );
     final caja = SizedBox(width: lado, height: lado, child: Center(child: Icono(icono, tamano: pequeno ? 16 : 19)));
     return Material(
@@ -316,7 +300,7 @@ class _CajaIcono extends StatelessWidget {
   }
 }
 
-/// `.kebab` + `.menu`: opciones de la pantalla, usuario y cerrar sesión.
+/// `.kebab` + `.menu`: opciones de la pantalla y cerrar sesión.
 class MenuKebab extends StatelessWidget {
   final List<OpcionMenu> opciones;
   final String? titulo;
@@ -325,8 +309,9 @@ class MenuKebab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = context.watch<EstadoApp>();
-    final u = e.usuario;
     final propias = opciones.isNotEmpty;
+    // Avisos (notificaciones sin leer y operaciones rechazadas) viven en el menú de las pestañas.
+    final avisos = propias ? 0 : e.noLeidas + e.rechazadas.length;
 
     PopupMenuEntry<VoidCallback> item(OpcionMenu o) => PopupMenuItem<VoidCallback>(
           value: o.accion,
@@ -335,7 +320,7 @@ class MenuKebab extends StatelessWidget {
           child: Row(children: [
             Icono(o.icono, tamano: 18, color: Colores.texto2),
             const SizedBox(width: 12),
-            Flexible(child: Text(o.etiqueta, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Colores.texto2))),
+            Flexible(child: Text(o.etiqueta, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Colores.texto2))),
           ]),
         );
 
@@ -353,41 +338,51 @@ class MenuKebab extends StatelessWidget {
                 alto: 26,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-                  child: Text(titulo!.toUpperCase(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, letterSpacing: 0.66, color: Colores.apagado)),
+                  child: Text(titulo!.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, letterSpacing: 0.66, color: Colores.apagado)),
                 ),
               ),
             for (final o in opciones) item(o),
             const _FijoMenu(alto: 9, child: _SeparadorMenu()),
           ],
-          if (u != null)
-            _FijoMenu(
-              alto: propias ? 50 : 58,
-              child: Padding(
-                padding: propias ? const EdgeInsets.fromLTRB(8, 6, 8, 8) : const EdgeInsets.fromLTRB(8, 8, 8, 10),
-                child: Row(children: [
-                  AvatarUsuario(tamano: propias ? 34 : 40),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                      Text(u.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, height: 1.3)),
-                      Text('@${u.usuario} · ${u.etiquetaRol.toLowerCase()}',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colores.apagado, height: 1.3)),
-                    ]),
-                  ),
-                ]),
-              ),
-            ),
-          const _FijoMenu(alto: 9, child: _SeparadorMenu()),
           if (!propias) ...[
+            PopupMenuItem<VoidCallback>(
+              value: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaAvisos())),
+              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(children: [
+                Icono(Ic.bell, tamano: 18, color: Colores.texto2),
+                const SizedBox(width: 12),
+                Expanded(child: Text('Avisos', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Colores.texto2))),
+                if (avisos > 0) _Insignia(avisos),
+              ]),
+            ),
             item(OpcionMenu('Ajustes', Ic.sliders, () => Navegacion.ir(context, 'ajustes'))),
             if (e.esAdmin) item(OpcionMenu('Historial de auditoría', Ic.audit, () => Navegacion.ir(context, 'auditoria'))),
           ],
           item(OpcionMenu('Cerrar sesión', Ic.logout, () => cerrarSesion(context))),
         ],
-        child: const _CajaIcono(Ic.kebab, redondo: true),
+        child: Stack(clipBehavior: Clip.none, children: [
+          const _CajaIcono(Ic.kebab, redondo: true),
+          if (avisos > 0) Positioned(right: -4, top: -4, child: IgnorePointer(child: _Insignia(avisos))),
+        ]),
       ),
     );
   }
+}
+
+/// Contador lavanda de avisos pendientes.
+class _Insignia extends StatelessWidget {
+  final int n;
+  const _Insignia(this.n);
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minWidth: 18),
+        height: 18,
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: Colores.acento, borderRadius: BorderRadius.circular(9), border: Border.all(color: Colores.fondo, width: 1.5)),
+        child: Text(n > 99 ? '99+' : '$n', style: TextStyle(fontSize: 10, height: 1, fontWeight: FontWeight.w600, color: Colores.acentoTinta)),
+      );
 }
 
 class _FijoMenu extends PopupMenuEntry<VoidCallback> {
@@ -508,42 +503,70 @@ class Contador extends StatelessWidget {
 }
 
 /// `.tag`: etiqueta de estado con punto (verde por defecto).
+/// Los colores se toman de la paleta al construir (cambian con el modo claro).
 class Etiqueta extends StatelessWidget {
   final String texto;
-  final Color color;
-  final Color fondo;
+  final Color? _color;
+  final Color? _fondo;
   final bool punto;
-  const Etiqueta(this.texto, {super.key, this.color = Colores.verde, this.fondo = Colores.verdeSuave, this.punto = true});
+  final _TonoEtiqueta _tono;
+  const Etiqueta(this.texto, {super.key, this._color, this._fondo, this.punto = true}) : _tono = _TonoEtiqueta.verde;
 
   /// `.tag-dark`: lavanda, sin punto.
   const Etiqueta.oscura(this.texto, {super.key})
-      : color = Colores.acentoTinta,
-        fondo = Colores.acento,
-        punto = false;
+      : _color = null,
+        _fondo = null,
+        punto = false,
+        _tono = _TonoEtiqueta.oscura;
 
   /// `.tag-debt`
   const Etiqueta.deuda(this.texto, {super.key})
-      : color = Colores.texto2,
-        fondo = Colores.superficie3,
-        punto = true;
+      : _color = null,
+        _fondo = null,
+        punto = true,
+        _tono = _TonoEtiqueta.deuda;
 
   /// `.tag-muted`
   const Etiqueta.apagada(this.texto, {super.key})
-      : color = Colores.apagado,
-        fondo = Colores.superficie3,
-        punto = true;
+      : _color = null,
+        _fondo = null,
+        punto = true,
+        _tono = _TonoEtiqueta.apagada;
 
   /// Solo en la app: registrado sin conexión, aún no enviado al servidor.
   const Etiqueta.pendiente({super.key})
       : texto = 'Sin enviar',
-        color = Colores.ambar,
-        fondo = Colores.ambarSuave,
-        punto = true;
+        _color = null,
+        _fondo = null,
+        punto = true,
+        _tono = _TonoEtiqueta.pendiente;
 
   const Etiqueta.roja(this.texto, {super.key})
-      : color = Colores.rojo,
-        fondo = Colores.rojoSuave,
-        punto = true;
+      : _color = null,
+        _fondo = null,
+        punto = true,
+        _tono = _TonoEtiqueta.roja;
+
+  Color get color =>
+      _color ??
+      switch (_tono) {
+        _TonoEtiqueta.verde => Colores.verde,
+        _TonoEtiqueta.oscura => Colores.acentoTinta,
+        _TonoEtiqueta.deuda => Colores.texto2,
+        _TonoEtiqueta.apagada => Colores.apagado,
+        _TonoEtiqueta.pendiente => Colores.ambar,
+        _TonoEtiqueta.roja => Colores.rojo,
+      };
+
+  Color get fondo =>
+      _fondo ??
+      switch (_tono) {
+        _TonoEtiqueta.verde => Colores.verdeSuave,
+        _TonoEtiqueta.oscura => Colores.acento,
+        _TonoEtiqueta.deuda || _TonoEtiqueta.apagada => Colores.superficie3,
+        _TonoEtiqueta.pendiente => Colores.ambarSuave,
+        _TonoEtiqueta.roja => Colores.rojoSuave,
+      };
 
   @override
   Widget build(BuildContext context) => Container(
@@ -674,7 +697,7 @@ class EstadoVacio extends StatelessWidget {
             const SizedBox(height: 6),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 340),
-              child: Text(mensaje, style: const TextStyle(fontSize: 13.5, color: Colores.texto2), textAlign: TextAlign.center),
+              child: Text(mensaje, style: TextStyle(fontSize: 13.5, color: Colores.texto2), textAlign: TextAlign.center),
             ),
           ],
           if (accion != null) ...[const SizedBox(height: 18), accion!],
@@ -689,42 +712,48 @@ class NotaApagada extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
-        child: Text(texto, style: const TextStyle(fontSize: 13.5, color: Colores.texto2)),
+        child: Text(texto, style: TextStyle(fontSize: 13.5, color: Colores.texto2)),
       );
 }
+
+enum _TonoEtiqueta { verde, oscura, deuda, apagada, pendiente, roja }
 
 /// `.hint`: icono y texto secundario.
 class Pista extends StatelessWidget {
   final List<Forma> icono;
   final String texto;
-  final Color color;
-  const Pista(this.icono, this.texto, {super.key, this.color = Colores.texto2});
+  final Color? color;
+  const Pista(this.icono, this.texto, {super.key, this.color});
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(top: 1), child: Icono(icono, tamano: 17, color: color)),
-          const SizedBox(width: 8),
-          Expanded(child: Text(texto, style: TextStyle(fontSize: 13, color: color))),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final c = color ?? Colores.texto2;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(top: 1), child: Icono(icono, tamano: 17, color: c)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(texto, style: TextStyle(fontSize: 13, color: c))),
+      ]),
+    );
+  }
 }
 
 /// `.form-alert`: recuadro rojo con el error general del formulario.
 class AlertaFormulario extends StatelessWidget {
   final String texto;
-  final Color color;
-  final Color fondo;
+  final Color? color;
+  final Color? fondo;
   final List<Forma> icono;
-  const AlertaFormulario(this.texto, {super.key, this.color = Colores.rojo, this.fondo = Colores.rojoSuave, this.icono = Ic.alert});
+  const AlertaFormulario(this.texto, {super.key, this.color, this.fondo, this.icono = Ic.alert});
 
   @override
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(top: 6, bottom: 16),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(Radios.md), border: Border.all(color: color.withAlpha(0x66))),
+        decoration: BoxDecoration(
+            color: fondo ?? Colores.rojoSuave, borderRadius: BorderRadius.circular(Radios.md), border: Border.all(color: (color ?? Colores.rojo).withAlpha(0x66))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(top: 1), child: Icono(icono, tamano: 19, color: color)),
+          Padding(padding: const EdgeInsets.only(top: 1), child: Icono(icono, tamano: 19, color: color ?? Colores.rojo)),
           const SizedBox(width: 10),
           Expanded(child: Text(texto, style: const TextStyle(fontSize: 13.5))),
         ]),
@@ -757,14 +786,14 @@ class AvatarCliente extends StatelessWidget {
 class AvatarUsuario extends StatelessWidget {
   final double tamano;
   final List<Forma> icono;
-  final Color color;
-  const AvatarUsuario({super.key, this.tamano = 40, this.icono = Ic.user, this.color = Colores.acento});
+  final Color? color;
+  const AvatarUsuario({super.key, this.tamano = 40, this.icono = Ic.user, this.color});
   @override
   Widget build(BuildContext context) => Container(
         width: tamano,
         height: tamano,
         decoration: BoxDecoration(color: Colores.superficie2, shape: BoxShape.circle, border: Border.all(color: Colores.linea2)),
-        child: Center(child: Icono(icono, tamano: tamano >= 60 ? 30 : tamano / 2, color: color)),
+        child: Center(child: Icono(icono, tamano: tamano >= 60 ? 30 : tamano / 2, color: color ?? Colores.acento)),
       );
 }
 
@@ -775,8 +804,8 @@ class MarcaSaldado extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: 24,
         height: 24,
-        decoration: const BoxDecoration(color: Colores.verde, shape: BoxShape.circle),
-        child: const Center(child: Icono(Ic.check, tamano: 14, grosor: 2.6, color: Colores.fondo)),
+        decoration: BoxDecoration(color: Colores.verde, shape: BoxShape.circle),
+        child: Center(child: Icono(Ic.check, tamano: 14, grosor: 2.6, color: Colores.fondo)),
       );
 }
 
@@ -786,8 +815,8 @@ class IconoConcepto extends StatelessWidget {
   final Concepto concepto;
   final double tamano;
   final bool seleccionado;
-  final Color fondoInsignia;
-  const IconoConcepto(this.concepto, {super.key, this.tamano = 36, this.seleccionado = false, this.fondoInsignia = Colores.superficie});
+  final Color? fondoInsignia;
+  const IconoConcepto(this.concepto, {super.key, this.tamano = 36, this.seleccionado = false, this.fondoInsignia});
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -798,29 +827,45 @@ class IconoConcepto extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(color: seleccionado ? Colores.acento : Colores.superficie3, borderRadius: BorderRadius.circular(10)),
               child: Center(
-                child: Icono(concepto.esDinero ? Ic.cash : Ic.cylinder, tamano: tamano > 36 ? 18 : 17, color: seleccionado ? Colores.acentoTinta : Colores.texto),
+                child: Icono(concepto.esDinero ? Ic.cash : Ic.cylinder,
+                    tamano: tamano > 36 ? 18 : (tamano < 32 ? 15 : 17), color: seleccionado ? Colores.acentoTinta : Colores.texto),
               ),
             ),
           ),
           Positioned(
-            right: -5,
-            top: -5,
+            right: tamano < 32 ? -4 : -5,
+            top: tamano < 32 ? -4 : -5,
             child: Container(
-              width: 17,
-              height: 17,
+              width: tamano < 32 ? 14 : 17,
+              height: tamano < 32 ? 14 : 17,
               decoration: BoxDecoration(
                 color: concepto.esDeuda ? Colores.verde : Colores.rojo,
                 shape: BoxShape.circle,
-                border: Border.all(color: fondoInsignia, width: 2),
+                border: Border.all(color: fondoInsignia ?? Colores.superficie, width: 2),
               ),
               child: Center(
                 child: Text(concepto.esDeuda ? '+' : '−',
-                    style: TextStyle(fontSize: 12, height: 1, fontWeight: FontWeight.w600, color: concepto.esDeuda ? Colors.white : Colores.fondo)),
+                    style: TextStyle(fontSize: tamano < 32 ? 10 : 12, height: 1, fontWeight: FontWeight.w600, color: concepto.esDeuda ? Colors.white : Colores.fondo)),
               ),
             ),
           ),
         ]),
       );
+}
+
+/// Concepto de un movimiento (`.mov-line`): icono, nombre y valor (verde = deuda, rojo = pago o entrega).
+/// Lo usan el historial de deudas y la auditoría.
+class FilaConcepto extends StatelessWidget {
+  final Detalle d;
+  const FilaConcepto(this.d, {super.key});
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        IconoConcepto(d.info),
+        const SizedBox(width: 12),
+        Expanded(child: Text(d.info.etiqueta, style: TextStyle(fontSize: 13.5, color: Colores.texto2))),
+        const SizedBox(width: 12),
+        Text(valorDetalle(d), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: d.info.esDeuda ? Colores.verde : Colores.rojo)),
+      ]);
 }
 
 /// Fichas de balones pendientes (`.cyl-chip`): solo los tipos con saldo distinto de cero.
@@ -851,10 +896,10 @@ class FichasBalones extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 5),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: Colores.superficie2, borderRadius: BorderRadius.circular(6)),
-                  child: Text('${saldo.balones[b.id]}', style: const TextStyle(fontSize: 11.5, height: 1, fontWeight: FontWeight.w500, color: Colores.texto2)),
+                  child: Text('${saldo.balones[b.id]}', style: TextStyle(fontSize: 11.5, height: 1, fontWeight: FontWeight.w500, color: Colores.texto2)),
                 ),
                 const SizedBox(width: 6),
-                Text(b.etiqueta, style: const TextStyle(fontSize: 11.5, height: 1.2, color: Colores.texto2)),
+                Text(b.etiqueta, style: TextStyle(fontSize: 11.5, height: 1.2, color: Colores.texto2)),
               ]),
             ),
       ];
@@ -894,13 +939,13 @@ class _AntiguedadState extends State<Antiguedad> {
 
 /// Separador `1px dashed var(--line-2)`.
 class LineaPunteada extends StatelessWidget {
-  final Color color;
+  final Color? color;
   final bool vertical;
-  const LineaPunteada({super.key, this.color = Colores.linea2, this.vertical = false});
+  const LineaPunteada({super.key, this.color, this.vertical = false});
   @override
   Widget build(BuildContext context) => CustomPaint(
         size: vertical ? const Size(1, double.infinity) : const Size(double.infinity, 1),
-        painter: _Punteado(color, vertical: vertical),
+        painter: _Punteado(color ?? Colores.linea2, vertical: vertical),
       );
 }
 
@@ -970,7 +1015,7 @@ class FilasEstadistica extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
-                Flexible(child: Text(etiqueta, style: const TextStyle(fontSize: 13.5, color: Colores.texto2))),
+                Flexible(child: Text(etiqueta, style: TextStyle(fontSize: 13.5, color: Colores.texto2))),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(valor,
@@ -1138,8 +1183,8 @@ class Campo extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text.rich(TextSpan(children: [
             TextSpan(text: etiqueta),
-            if (opcional) const TextSpan(text: '  Opcional', style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
-          ]), style: const TextStyle(fontSize: 12.5, color: Colores.texto2)),
+            if (opcional) TextSpan(text: '  Opcional', style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
+          ]), style: TextStyle(fontSize: 12.5, color: Colores.texto2)),
           SizedBox(height: separacion),
           child,
           if (error != null) ...[SizedBox(height: separacion), ErrorCampo(error!)],
@@ -1153,9 +1198,9 @@ class ErrorCampo extends StatelessWidget {
   const ErrorCampo(this.texto, {super.key});
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Padding(padding: EdgeInsets.only(top: 1), child: Icono(Ic.alert, tamano: 15, color: Colores.rojo)),
+        Padding(padding: EdgeInsets.only(top: 1), child: Icono(Ic.alert, tamano: 15, color: Colores.rojo)),
         const SizedBox(width: 6),
-        Expanded(child: Text(texto, style: const TextStyle(fontSize: 12.5, color: Colores.rojo))),
+        Expanded(child: Text(texto, style: TextStyle(fontSize: 12.5, color: Colores.rojo))),
       ]);
 }
 
@@ -1231,11 +1276,11 @@ class _EntradaState extends State<Entrada> {
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    final rojo = OutlineInputBorder(borderRadius: BorderRadius.circular(Radios.sm), borderSide: const BorderSide(color: Colores.rojo));
+    final rojo = OutlineInputBorder(borderRadius: BorderRadius.circular(Radios.sm), borderSide: BorderSide(color: Colores.rojo));
     final Widget? delante = w.icono != null
         ? Padding(padding: const EdgeInsets.only(left: 15, right: 11), child: Icono(w.icono!, tamano: 18, color: Colores.apagado))
         : w.prefijo != null
-            ? Padding(padding: const EdgeInsets.only(left: 16, right: 10), child: Text(w.prefijo!, style: const TextStyle(fontSize: 15, color: Colores.acento)))
+            ? Padding(padding: const EdgeInsets.only(left: 16, right: 10), child: Text(w.prefijo!, style: TextStyle(fontSize: 15, color: Colores.acento)))
             : null;
     final halo = w.error ? Colores.rojoSuave : (_foco.hasFocus ? Colores.acentoSuave : Colors.transparent);
     final vertical = w.compacto ? 12.0 : 14.0;
@@ -1295,7 +1340,11 @@ class Buscador extends StatelessWidget {
         autocorregir: false,
         accion: TextInputAction.search,
         alCambiar: alCambiar,
-        alEnviar: alEnviar,
+        // Al terminar de buscar se suelta el foco: el teclado no vuelve a abrirse al regresar a la pantalla.
+        alEnviar: (v) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          alEnviar?.call(v);
+        },
         sufijo: controller.text.isEmpty
             ? null
             : Padding(
@@ -1356,7 +1405,7 @@ class BarraSincronizacion extends StatelessWidget {
         onTap: e.sincronizando ? null : e.sincronizar,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colores.linea))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colores.linea))),
           child: Row(children: [
             Icono(icono, tamano: 17, color: color),
             const SizedBox(width: 10),
@@ -1404,7 +1453,7 @@ void avisar(BuildContext context, String mensaje, {bool error = false}) {
               child: Center(child: Icono(error ? Ic.alert : Ic.check, tamano: 16, grosor: 2.2, color: error ? Colores.rojo : Colores.verde)),
             ),
             const SizedBox(width: 12),
-            Flexible(child: Text(mensaje, style: const TextStyle(fontFamily: fuente, fontSize: 13.5, color: Colores.texto))),
+            Flexible(child: Text(mensaje, style: TextStyle(fontFamily: fuente, fontSize: 13.5, color: Colores.texto))),
           ]),
         ),
       ),
@@ -1417,6 +1466,60 @@ Future<T?> mostrarDialogo<T>(BuildContext context, WidgetBuilder builder) => sho
       barrierColor: const Color(0xB3030306),
       builder: (c) => BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6), child: builder(c)),
     );
+
+/// Popover: tarjetita flotante junto a [punto] (posición global de la pulsación).
+/// Se cierra al tocar fuera.
+Future<void> mostrarPopover(BuildContext context, Offset punto, Widget contenido) => showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 140),
+      pageBuilder: (c, _, _) => CustomSingleChildLayout(
+        delegate: _PosicionPopover(punto, MediaQuery.paddingOf(c)),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            decoration: BoxDecoration(
+              color: Colores.superficie2,
+              borderRadius: BorderRadius.circular(Radios.md),
+              border: Border.all(color: Colores.linea2),
+              boxShadow: Colores.sombra,
+            ),
+            child: contenido,
+          ),
+        ),
+      ),
+      transitionBuilder: (_, animacion, _, hijo) {
+        final curva = CurvedAnimation(parent: animacion, curve: Curves.easeOutCubic);
+        return FadeTransition(opacity: curva, child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(curva), child: hijo));
+      },
+    );
+
+/// Coloca el popover encima del punto (o debajo si no cabe), sin salirse de la pantalla.
+class _PosicionPopover extends SingleChildLayoutDelegate {
+  final Offset punto;
+  final EdgeInsets seguro;
+  const _PosicionPopover(this.punto, this.seguro);
+
+  static const _margen = 12.0;
+  static const _separacion = 14.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints k) => BoxConstraints(maxWidth: math.min(280, k.maxWidth - _margen * 2), maxHeight: k.maxHeight / 2);
+
+  @override
+  Offset getPositionForChild(Size pantalla, Size hijo) {
+    final x = (punto.dx - hijo.width / 2).clamp(_margen, math.max(_margen, pantalla.width - hijo.width - _margen)).toDouble();
+    var y = punto.dy - hijo.height - _separacion;
+    if (y < seguro.top + _margen) y = punto.dy + _separacion;
+    return Offset(x, math.min(y, pantalla.height - seguro.bottom - hijo.height - _margen));
+  }
+
+  @override
+  bool shouldRelayout(_PosicionPopover old) => old.punto != punto || old.seguro != seguro;
+}
 
 /// `.modal`: icono lavanda, título, texto y acciones en dos columnas.
 class Modal extends StatelessWidget {
@@ -1471,7 +1574,7 @@ class Modal extends StatelessWidget {
                       Text(titulo, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w400, height: 1.3)),
                       if (mensaje != null) ...[
                         const SizedBox(height: 8),
-                        Text(mensaje!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: Colores.texto2)),
+                        Text(mensaje!, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: Colores.texto2)),
                       ],
                       if (cuerpo != null) ...[const SizedBox(height: 14), cuerpo!],
                       const SizedBox(height: 22),

@@ -56,6 +56,17 @@ Saldo saldoCliente(Cliente cliente) {
   return activo == null ? Saldo() : saldoContrato(activo);
 }
 
+/// Saldo de la deuda justo después del movimiento [movimientoId] (incluido), en el
+/// orden en que se aplicaron. Es lo que debía el cliente en ese momento.
+Saldo saldoHasta(Contrato contrato, String movimientoId) {
+  final saldo = Saldo();
+  for (final m in contrato.movimientos) {
+    saldo.sumar(m.detalles);
+    if (m.id == movimientoId) break;
+  }
+  return saldo;
+}
+
 /// Fecha del último movimiento de la deuda (o su creación si no tiene ninguno).
 DateTime ultimaFechaMovimiento(Contrato contrato) {
   var ultima = contrato.creadoEn;
@@ -244,10 +255,12 @@ FilasLeidas leerFilas(List<FilaMovimiento> filas) {
 /// Valida detalles ya estructurados (los que llegan al servidor). Devuelve el error o null.
 String? validarDetalles(List<Detalle> detalles) {
   if (detalles.isEmpty) return 'Agrega al menos un concepto al movimiento.';
-  if (detalles.length > maxConceptos) return 'El movimiento tiene demasiados conceptos.';
+  if (detalles.length > maxConceptos) return 'Un movimiento admite como máximo $maxConceptos conceptos.';
+  final usados = <String>{};
   for (final d in detalles) {
     final c = conceptos[d.concepto];
     if (c == null) return 'Concepto no válido.';
+    if (!usados.add(c.id)) return 'Cada concepto puede ir una sola vez en el movimiento.';
     if (c.esDinero) {
       if (d.monto == null || d.monto! <= 0) return 'El importe debe ser mayor que cero.';
       if (d.monto! > maxImporte) return 'El importe es demasiado alto.';
@@ -258,8 +271,14 @@ String? validarDetalles(List<Detalle> detalles) {
       }
     }
   }
+  if (detalles.any((d) => d.info.esDeuda) && detalles.any((d) => !d.info.esDeuda)) {
+    return combinacionNoValida;
+  }
   return null;
 }
+
+/// Solo se combinan conceptos del mismo lado (deudas con deudas, pagos con entregas).
+const combinacionNoValida = 'Solo se puede combinar «Debe efectivo» con «Debe balon(es)», o «Pago efectivo» con «Entrega balon(es)».';
 
 /// Lee detalles en JSON (lista de mapas). Devuelve null si el formato no es válido.
 List<Detalle>? detallesDesdeJson(Object? json) {
@@ -377,6 +396,17 @@ class ComprobacionEdicion {
   const ComprobacionEdicion.error(String this.error) : ubicacion = null;
   bool get ok => error == null;
 }
+
+/// Comprueba si el cliente puede eliminarse (solo un administrador, lo controla el servidor).
+/// Solo se eliminan clientes desactivados (que por eso ya no tienen deuda).
+String? comprobarEliminacion(Cliente cliente) {
+  if (cliente.activo) return 'Solo se pueden eliminar clientes desactivados. Desactívalo primero.';
+  if (situacion(cliente).conDeuda) return 'No se puede eliminar un cliente con deuda pendiente.';
+  return null;
+}
+
+/// Para eliminar un cliente hay que escribir su nombre (sin importar mayúsculas ni espacios de más).
+bool nombreConfirmado(Cliente cliente, String escrito) => limpiarDatosCliente(DatosCliente(nombre: escrito)).nombre == cliente.nombre;
 
 /// Comprueba si el movimiento puede modificarse con los nuevos conceptos (sin guardar nada).
 ComprobacionEdicion comprobarEdicion(Cliente cliente, String movimientoId, List<Detalle> detalles, String notas) {

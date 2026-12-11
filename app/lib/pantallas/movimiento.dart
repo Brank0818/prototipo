@@ -8,7 +8,10 @@ import '../tema.dart';
 import '../widgets/comunes.dart';
 import 'detalle_cliente.dart';
 
-/// Registro de movimientos con varios conceptos (dinero y balones), como `js/views/movement.js`.
+/// Registro de un movimiento, como `js/views/movement.js`, con uno o dos conceptos:
+/// columna de deudas («Debe efectivo», «Debe balon(es)») y columna de pagos
+/// («Pago efectivo», «Entrega balon(es)»). Solo se combinan conceptos de la misma
+/// columna; la regla está en el dominio (`validarDetalles`).
 /// Con [movimientoId] modifica el último movimiento del cliente (solo con conexión);
 /// la modificación no se señala en pantalla, solo queda en la auditoría.
 class PantallaMovimiento extends StatefulWidget {
@@ -19,28 +22,30 @@ class PantallaMovimiento extends StatefulWidget {
   State<PantallaMovimiento> createState() => _PantallaMovimientoState();
 }
 
-class _Fila {
-  final FilaMovimiento datos;
-  final TextEditingController importe;
-  final TextEditingController cantidad;
-  final key = UniqueKey();
-  _Fila(this.datos)
-      : importe = TextEditingController(text: datos.importe),
-        cantidad = TextEditingController(text: datos.cantidad);
-
-  FilaMovimiento leer() => FilaMovimiento(concepto: datos.concepto, importe: importe.text, balon: datos.balon, cantidad: cantidad.text);
-}
-
 const _balonPorDefecto = '10';
+
+/// Columnas de conceptos: deudas a la izquierda, pagos y entregas a la derecha.
+const _columnaDeudas = [deudaDinero, deudaBalon];
+const _columnaPagos = [pagoDinero, entregaBalon];
 
 class _PantallaMovimientoState extends State<PantallaMovimiento> {
   final _notas = TextEditingController();
-  var _filas = <_Fila>[];
-  var _errores = <Map<String, String>>[];
+  final _importe = TextEditingController();
+  final _cantidad = TextEditingController();
+  var _balon = _balonPorDefecto;
+
+  /// Conceptos elegidos (uno o dos, de la misma columna).
+  final _seleccion = <String>{};
+
+  /// Errores por campo ('importe', 'balon', 'cantidad').
+  var _errores = <String, String>{};
   var _guardando = false;
   Ubicacion? _objetivo;
 
   bool get _editando => widget.movimientoId != null;
+
+  String? get _conceptoDinero => _seleccion.where((id) => conceptos[id]!.esDinero).firstOrNull;
+  String? get _conceptoBalon => _seleccion.where((id) => !conceptos[id]!.esDinero).firstOrNull;
 
   @override
   void initState() {
@@ -50,17 +55,47 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
       final u = buscarMovimiento(c, widget.movimientoId!);
       if (u != null && identical(u.movimiento, ultimoMovimiento(c))) {
         _objetivo = u;
-        _filas = [for (final d in u.movimiento.detalles) _Fila(FilaMovimiento.desde(d))];
+        for (final d in u.movimiento.detalles) {
+          _seleccion.add(d.concepto);
+          if (d.info.esDinero) {
+            _importe.text = solesEditable(d.monto!);
+          } else {
+            _balon = d.balon!;
+            _cantidad.text = '${d.cantidad}';
+          }
+        }
         _notas.text = u.movimiento.notas;
       }
     }
-    if (_filas.isEmpty) _filas = [_Fila(FilaMovimiento())];
   }
 
+  @override
+  void dispose() {
+    _notas.dispose();
+    _importe.dispose();
+    _cantidad.dispose();
+    super.dispose();
+  }
+
+  /// Marca o desmarca un concepto. Elegir uno de la otra columna deja solo ese.
+  void _alternar(Concepto c) => setState(() {
+        if (!_seleccion.remove(c.id)) {
+          if (_seleccion.any((id) => conceptos[id]!.esDeuda != c.esDeuda)) _seleccion.clear();
+          _seleccion.add(c.id);
+        }
+        _errores = {};
+      });
+
+  /// Abre el detalle del cliente sin animación (reemplaza todo lo que haya sobre la lista).
   void _verDetalle() {
-    Navigator.of(context)
-      ..popUntil((r) => r.isFirst)
-      ..push(MaterialPageRoute(builder: (_) => PantallaDetalleCliente(widget.clienteId)));
+    Navigator.of(context).pushAndRemoveUntil(
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => PantallaDetalleCliente(widget.clienteId),
+      ),
+      (r) => r.isFirst,
+    );
   }
 
   /// Los errores del formulario se muestran en una ventana emergente.
@@ -70,13 +105,19 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
 
   Future<void> _guardar() async {
     final e = context.read<EstadoApp>();
-    final leidas = leerFilas([for (final f in _filas) f.leer()]);
-    setState(() => _errores = leidas.errores);
-    if (!leidas.ok) {
-      // Los conceptos con errores ya quedan marcados en el formulario; solo se avisa si no hay ninguno.
-      if (_filas.isEmpty) await _mostrarError('Agrega al menos un concepto al movimiento.');
+    if (_seleccion.isEmpty) {
+      await _mostrarError('Selecciona al menos un concepto.');
       return;
     }
+    final dinero = _conceptoDinero;
+    final balon = _conceptoBalon;
+    final leidas = leerFilas([
+      if (dinero != null) FilaMovimiento(concepto: dinero, importe: _importe.text),
+      if (balon != null) FilaMovimiento(concepto: balon, balon: _balon, cantidad: _cantidad.text),
+    ]);
+    // Los campos con errores quedan marcados en el formulario.
+    setState(() => _errores = {for (final m in leidas.errores) ...m});
+    if (!leidas.ok) return;
 
     if (_editando) {
       setState(() => _guardando = true);
@@ -134,11 +175,7 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
       return Pantalla(titulo: titulo, atras: true, hijos: const [EstadoVacio(icono: Ic.alert, titulo: 'Página no encontrada', mensaje: 'El cliente o la página que buscas no existe.')]);
     }
 
-    final activo = contratoActivo(c);
-    var sub = activo == null ? 'Sin deuda activa' : 'Deuda ${activo.etiqueta} · desde ${formatoFecha(activo.creadoEn)}';
-    if (_objetivo != null) sub = 'Deuda ${_objetivo!.contrato.etiqueta} · movimiento del ${formatoFechaHora(_objetivo!.movimiento.fecha)}';
-    if (!c.activo) sub = 'Cliente desactivado';
-    final banner = _Banner(nombre: c.nombre, sub: sub, alHistorial: _verDetalle);
+    final banner = _Banner(nombre: c.nombre, saldo: saldoCliente(c), alHistorial: _verDetalle);
     final verDetalle = Boton('Ver detalle', alPulsar: _verDetalle);
 
     final List<Widget> cuerpo;
@@ -162,10 +199,7 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
         banner,
         Seccion(titulo),
         if (_editando) ...[const Pista(Ic.cloudUp, 'Modificar un movimiento requiere conexión.'), const SizedBox(height: 14)],
-        for (var i = 0; i < _filas.length; i++) Padding(key: _filas[i].key, padding: const EdgeInsets.only(bottom: 12), child: _tarjetaConcepto(i)),
-        Boton.punteado('Agregar concepto',
-            icono: Ic.plus,
-            alPulsar: () => setState(() => _filas.add(_Fila(FilaMovimiento())))),
+        _tarjetaMovimiento(),
         const SizedBox(height: 14),
         Campo(
           etiqueta: 'Observaciones',
@@ -184,133 +218,91 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
     return Pantalla(titulo: titulo, atras: true, estrecho: true, hijos: cuerpo, pie: pie);
   }
 
-  Widget _tarjetaConcepto(int i) {
-    final f = _filas[i];
-    final concepto = conceptos[f.datos.concepto]!;
-    final err = i < _errores.length ? _errores[i] : const <String, String>{};
-
-    Widget mosaico(Concepto c) => _Mosaico(
-          c,
-          seleccionado: f.datos.concepto == c.id,
-          alPulsar: () => setState(() {
-            f.datos.concepto = c.id;
-            // Conceptos de balones: 10 kg seleccionado por defecto si aún no se eligió tipo.
-            if (!c.esDinero && f.datos.balon.isEmpty) f.datos.balon = _balonPorDefecto;
-          }),
-        );
-    Widget grupo(bool dinero) => Row(children: [
-          for (final (j, c) in conceptos.values.where((c) => c.esDinero == dinero).indexed) ...[
-            if (j > 0) const SizedBox(width: 8),
-            Expanded(child: mosaico(c)),
+  /// Conceptos en dos columnas y, debajo, los campos de los conceptos elegidos.
+  Widget _tarjetaMovimiento() {
+    Widget columna(List<String> ids) => Column(children: [
+          for (final (i, id) in ids.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _Mosaico(conceptos[id]!, seleccionado: _seleccion.contains(id), alPulsar: () => _alternar(conceptos[id]!)),
           ],
         ]);
 
-    final Widget campos;
-    if (concepto.esDinero) {
-      campos = Campo(
-        etiqueta: 'Importe',
-        separacion: 6,
-        margen: 12,
-        error: err['importe'],
-        child: Entrada(
-          controller: f.importe,
-          prefijo: 'S/',
-          pista: '0.00',
-          compacto: true,
-          error: err['importe'] != null,
-          teclado: const TextInputType.numberWithOptions(decimal: true),
-          formateadores: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-          alCambiar: (_) => setState(() => _errores = const []),
+    final dinero = _conceptoDinero;
+    final balon = _conceptoBalon;
+    final campos = <Widget>[
+      if (dinero != null)
+        Campo(
+          etiqueta: 'Importe',
+          separacion: 6,
+          margen: 12,
+          error: _errores['importe'],
+          child: Entrada(
+            controller: _importe,
+            prefijo: 'S/',
+            pista: '0.00',
+            compacto: true,
+            error: _errores['importe'] != null,
+            teclado: const TextInputType.numberWithOptions(decimal: true),
+            formateadores: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            alCambiar: (_) => setState(() => _errores = {}),
+          ),
         ),
-      );
-    } else {
-      final tipo = Campo(
-        etiqueta: 'Tipo de balón',
-        separacion: 6,
-        margen: 12,
-        error: err['balon'],
-        child: Row(children: [
-          for (final (j, b) in balones.indexed) ...[
-            if (j > 0) const SizedBox(width: 8),
-            Expanded(child: _FichaBalon(b.id, seleccionada: f.datos.balon == b.id, alPulsar: () => setState(() => f.datos.balon = b.id))),
-          ],
-        ]),
-      );
-      final cantidad = Campo(
-        etiqueta: 'Cantidad',
-        separacion: 6,
-        margen: 12,
-        error: err['cantidad'],
-        child: _Contador(
-          controller: f.cantidad,
-          error: err['cantidad'] != null,
-          alCambiar: () => setState(() => _errores = const []),
-        ),
-      );
-      campos = LayoutBuilder(
-        builder: (context, k) => k.maxWidth >= 540
-            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: tipo), const SizedBox(width: 14), SizedBox(width: 170, child: cantidad)])
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [tipo, cantidad]),
-      );
-    }
+      if (balon != null)
+        LayoutBuilder(builder: (context, k) {
+          final tipo = Campo(
+            etiqueta: 'Tipo de balón',
+            separacion: 6,
+            margen: 12,
+            error: _errores['balon'],
+            child: Row(children: [
+              for (final (j, b) in balones.indexed) ...[
+                if (j > 0) const SizedBox(width: 8),
+                Expanded(child: _FichaBalon(b.id, seleccionada: _balon == b.id, alPulsar: () => setState(() => _balon = b.id))),
+              ],
+            ]),
+          );
+          final cantidad = Campo(
+            etiqueta: 'Cantidad',
+            separacion: 6,
+            margen: 12,
+            error: _errores['cantidad'],
+            child: _Contador(controller: _cantidad, error: _errores['cantidad'] != null, alCambiar: () => setState(() => _errores = {})),
+          );
+          return k.maxWidth >= 540
+              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: tipo), const SizedBox(width: 14), SizedBox(width: 170, child: cantidad)])
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [tipo, cantidad]);
+        }),
+    ];
 
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 2),
       decoration: BoxDecoration(color: Colores.superficie, borderRadius: BorderRadius.circular(Radios.lg), border: Border.all(color: Colores.linea)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 34),
-          child: Row(children: [
-            Container(
-              constraints: const BoxConstraints(minWidth: 30),
-              height: 24,
-              padding: const EdgeInsets.symmetric(horizontal: 7),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: Colores.superficie3, borderRadius: BorderRadius.circular(7)),
-              child: Text((i + 1).toString().padLeft(2, '0'), style: const TextStyle(fontSize: 12, height: 1, fontWeight: FontWeight.w500, color: Colores.texto2)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(concepto.etiqueta)),
-            if (_filas.length > 1)
-              BotonIcono(Ic.trash,
-                  tooltip: 'Eliminar concepto ${i + 1}',
-                  pequeno: true,
-                  alPulsar: () => setState(() {
-                        _filas.removeAt(i);
-                        _errores = const [];
-                      })),
+        // Deudas | separador | pagos y entregas.
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: columna(_columnaDeudas)),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: LineaPunteada(vertical: true)),
+            Expanded(child: columna(_columnaPagos)),
           ]),
         ),
-        const SizedBox(height: 12),
-        // Conceptos: efectivo | separador | balones.
-        LayoutBuilder(
-          builder: (context, k) => k.maxWidth >= 560
-              ? IntrinsicHeight(
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Expanded(child: grupo(true)),
-                    const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: LineaPunteada(vertical: true)),
-                    Expanded(child: grupo(false)),
-                  ]),
-                )
-              : Column(children: [
-                  grupo(true),
-                  const Padding(padding: EdgeInsets.symmetric(horizontal: 4, vertical: 10), child: LineaPunteada()),
-                  grupo(false),
-                ]),
-        ),
         const SizedBox(height: 14),
-        campos,
+        if (campos.isEmpty)
+          const Padding(padding: EdgeInsets.only(bottom: 12), child: Pista(Ic.info, 'Selecciona al menos un concepto.'))
+        else
+          ...campos,
       ]),
     );
   }
 }
 
-/// `.client-banner`: nombre del cliente sobre el degradado violeta y acceso al historial.
+/// `.client-banner`: nombre del cliente sobre el degradado violeta, lo que debe en una
+/// sola fila (saldo y balones) y acceso al historial.
 class _Banner extends StatelessWidget {
   final String nombre;
-  final String sub;
+  final Saldo saldo;
   final VoidCallback alHistorial;
-  const _Banner({required this.nombre, required this.sub, required this.alHistorial});
+  const _Banner({required this.nombre, required this.saldo, required this.alHistorial});
 
   @override
   Widget build(BuildContext context) {
@@ -322,16 +314,26 @@ class _Banner extends StatelessWidget {
           const Positioned(right: -90, top: -110, child: AnilloDeco(claro: true)),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(nombre, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w400, height: 1.25)),
-                  const SizedBox(height: 3),
-                  Text(sub, style: const TextStyle(fontSize: 12.5, color: Colores.texto2)),
-                ]),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text(nombre, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w400, height: 1.25))),
+                const SizedBox(width: 10),
+                Boton('Historial', icono: Ic.history, tipo: TipoBoton.fantasma, pequeno: true, soloIcono: angosto, alto: angosto ? 40 : null, alPulsar: alHistorial),
+              ]),
+              const SizedBox(height: 8),
+              // Mini resumen alineado a la derecha: si no cabe en una fila, se reduce.
+              Align(
+                alignment: Alignment.centerRight,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (saldo.totalBalones > 0) ...[FichasBalones(saldo, unaFila: true), const SizedBox(width: 10)],
+                    Text(formatoSoles(saldo.dinero),
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: saldo.dinero == 0 ? Colores.texto2 : Colores.texto)),
+                  ]),
+                ),
               ),
-              const SizedBox(width: 10),
-              Boton('Historial', icono: Ic.history, tipo: TipoBoton.fantasma, pequeno: true, soloIcono: angosto, alto: angosto ? 40 : null, alPulsar: alHistorial),
             ]),
           ),
         ]),
@@ -456,7 +458,7 @@ class _Contador extends StatelessWidget {
         color: Colores.superficie2,
         borderRadius: BorderRadius.circular(Radios.sm),
         border: Border.all(color: error ? Colores.rojo : Colores.linea2),
-        boxShadow: error ? const [BoxShadow(color: Colores.rojoSuave, spreadRadius: 3)] : null,
+        boxShadow: error ? [BoxShadow(color: Colores.rojoSuave, spreadRadius: 3)] : null,
       ),
       child: Row(children: [
         boton(Ic.minus, 'Restar uno', -1),
@@ -468,7 +470,7 @@ class _Contador extends StatelessWidget {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
             onChanged: (_) => alCambiar(),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w300, height: 1.2),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: '0',
               hintStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: Colores.apagado),
               filled: false,

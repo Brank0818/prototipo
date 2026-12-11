@@ -131,7 +131,7 @@ class _PantallaFormularioClienteState extends State<PantallaFormularioCliente> {
                   Text(_editando ? 'Editar datos' : 'Datos del cliente', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w400, height: 1.3)),
                   const SizedBox(height: 2),
                   Text(c != null ? 'Registrado el ${formatoFecha(c.creadoEn)}' : 'Solo el nombre es obligatorio.',
-                      style: const TextStyle(fontSize: 13, color: Colores.apagado)),
+                      style: TextStyle(fontSize: 13, color: Colores.apagado)),
                 ]),
               ),
             ]),
@@ -159,16 +159,16 @@ class _PantallaFormularioClienteState extends State<PantallaFormularioCliente> {
                 isExpanded: true,
                 dropdownColor: Colores.superficie2,
                 borderRadius: BorderRadius.circular(Radios.sm),
-                icon: const Icono(Ic.chevronDown, tamano: 18, color: Colores.apagado),
-                style: const TextStyle(fontSize: 15, height: 1.3, color: Colores.texto),
+                icon: Icono(Ic.chevronDown, tamano: 18, color: Colores.apagado),
+                style: TextStyle(fontSize: 15, height: 1.3, color: Colores.texto),
                 decoration: InputDecoration(
                   enabledBorder: _errores['tipo_doc'] != null
-                      ? OutlineInputBorder(borderRadius: BorderRadius.circular(Radios.sm), borderSide: const BorderSide(color: Colores.rojo))
+                      ? OutlineInputBorder(borderRadius: BorderRadius.circular(Radios.sm), borderSide: BorderSide(color: Colores.rojo))
                       : null,
                 ),
                 items: [
                   // El documento es opcional: «Sin documento» deja el tipo vacío.
-                  const DropdownMenuItem(value: '', child: Text('Sin documento', style: TextStyle(color: Colores.apagado))),
+                  DropdownMenuItem(value: '', child: Text('Sin documento', style: TextStyle(color: Colores.apagado))),
                   for (final t in tiposDocumento) DropdownMenuItem(value: t.id, child: Text(t.etiqueta)),
                 ],
                 onChanged: (v) => setState(() {
