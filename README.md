@@ -1,4 +1,44 @@
-# GLP Control · Prototipo de gestión de deudas
+# GLP Control · Gestión de deudas
+
+Control de las deudas de dinero y de balones (5 kg, 10 kg y 45 kg) de los clientes de una distribuidora de GLP.
+
+| Carpeta | Qué es |
+| --- | --- |
+| [`app/`](app/README.md) | **App Android** (Flutter + Dart): funciona sin conexión, roles trabajador y administrador, notificaciones |
+| [`servidor/`](servidor/README.md) | **API** (Dart) y **base de datos PostgreSQL**, con Docker |
+| `paquetes/glp_dominio/` | Reglas de negocio en Dart, compartidas por la app y el servidor |
+| `index.html`, `css/`, `js/` | Prototipo web original (solo navegador) |
+
+## Puesta en marcha rápida
+
+```bash
+cd servidor
+docker compose up -d --build
+```
+
+```bash
+docker compose run --rm api /app/sembrar
+```
+
+```bash
+cd app
+flutter build apk --release --dart-define=GLP_SERVIDOR=http://IP-DE-TU-SERVIDOR:8080
+```
+
+Instala `app/build/app/outputs/flutter-apk/app-release.apk` en el celular y entra con `admin` / `1234` (administrador) o `trabajador` / `1234` (datos de demostración).
+
+### Reglas de la versión Android
+
+- Todas las reglas del prototipo (abajo) se mantienen y se validan dos veces: en el celular y en el servidor. PostgreSQL además impide saldos negativos y borrados.
+- **Sin conexión** se pueden registrar clientes y movimientos; se envían solos al volver la señal. **Modificar** (clientes, estado, último movimiento) **exige conexión**.
+- **Ningún saldo puede quedar negativo**, tampoco por operaciones hechas sin conexión en dos celulares a la vez: el servidor aplica la primera que llega y rechaza la que ya no cabe, y avisa al trabajador y a los administradores.
+- **Sesiones** con token por dispositivo (30 días renovables), cierre de sesión, cierre remoto por un administrador y bloqueo tras 5 intentos fallidos.
+- **Trabajadores** y **administradores**: los trabajadores no ven la auditoría ni la gestión de usuarios.
+- **Notificaciones**: operaciones rechazadas, clientes duplicados, deudas sin movimientos y nuevos inicios de sesión.
+
+---
+
+## Prototipo web
 
 Prototipo web interactivo para controlar las deudas de dinero y de balones (5 kg, 10 kg y 45 kg) de los clientes de una distribuidora de GLP.
 

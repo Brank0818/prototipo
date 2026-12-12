@@ -1,0 +1,5 @@
+# Contexto de docker build del servidor (se construye desde la raíz).
+.git
+app/
+**/.dart_tool/
+**/build/
