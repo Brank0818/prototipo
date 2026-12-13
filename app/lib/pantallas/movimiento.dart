@@ -321,19 +321,20 @@ class _Banner extends StatelessWidget {
                 Boton('Historial', icono: Ic.history, tipo: TipoBoton.fantasma, pequeno: true, soloIcono: angosto, alto: angosto ? 40 : null, alPulsar: alHistorial),
               ]),
               const SizedBox(height: 8),
-              // Mini resumen alineado a la derecha: si no cabe en una fila, se reduce.
-              Align(
-                alignment: Alignment.centerRight,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (saldo.totalBalones > 0) ...[FichasBalones(saldo, unaFila: true), const SizedBox(width: 10)],
-                    Text(formatoSoles(saldo.dinero),
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: saldo.dinero == 0 ? Colores.texto2 : Colores.texto)),
-                  ]),
+              // Mini resumen en una fila: balones a la izquierda, saldo a la derecha (si no caben, se reducen).
+              Row(children: [
+                Expanded(
+                  child: saldo.totalBalones > 0
+                      ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: FichasBalones(saldo, unaFila: true))
+                      : const SizedBox.shrink(),
                 ),
-              ),
+                const SizedBox(width: 10),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(formatoSoles(saldo.dinero),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: saldo.dinero == 0 ? Colores.texto2 : Colores.texto)),
+                ),
+              ]),
             ]),
           ),
         ]),
@@ -443,16 +444,16 @@ class _Contador extends StatelessWidget {
           message: tooltip,
           child: Material(
             color: Colores.superficie3,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             child: InkWell(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               onTap: () => _paso(d),
-              child: SizedBox(width: 32, height: 32, child: Center(child: Icono(icono, tamano: 16, grosor: 2))),
+              child: SizedBox(width: 44, height: 44, child: Center(child: Icono(icono, tamano: 20, grosor: 2.2))),
             ),
           ),
         );
     return Container(
-      height: 44,
+      height: 54,
       padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: BoxDecoration(
         color: Colores.superficie2,

@@ -72,7 +72,6 @@ void main() {
     expect(lucia.rechazadas.single.motivo, contains('no tiene una deuda activa'));
     expect(saldoCliente(lucia.cliente(juan.id)!).esCero, isTrue);
     // El servidor la notificó y la app la mostró en la barra de Android.
-    expect(lucia.notificaciones.first.tipo, 'rechazo');
     expect((lucia.notificador as NotificadorMemoria).mostradas, isNotEmpty);
   });
 

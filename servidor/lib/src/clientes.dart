@@ -440,6 +440,31 @@ class ServicioClientes {
     });
   }
 
+  /// Elimina una deuda saldada con sus movimientos (solo administradores). Queda en la auditoría.
+  Future<Cliente> eliminarContrato(Actor actor, String clienteId, String contratoId) async {
+    actor.exigirAdmin();
+    return bd.pool.runTx((tx) async {
+      final cliente = await cargarUno(tx, clienteId, bloquear: true);
+      final error = comprobarEliminacionContrato(cliente, contratoId);
+      if (error != null) throw ErrorApi.conflicto(error);
+      final k = cliente.contratos.firstWhere((k) => k.id == contratoId);
+      final p = {'k': contratoId};
+      await tx.execute(
+          Sql.named('delete from movimiento_detalles where movimiento_id in (select id from movimientos where contrato_id = @k:uuid)'),
+          parameters: p);
+      await tx.execute(Sql.named('delete from movimientos where contrato_id = @k:uuid'), parameters: p);
+      await tx.execute(Sql.named('delete from contratos where id = @k:uuid'), parameters: p);
+      await auditar(tx,
+          tipo: 'contrato',
+          accion: 'Deuda eliminada',
+          descripcion: '${k.etiqueta} · ${cliente.nombre} · ${plural(k.movimientos.length, 'movimiento', 'movimientos')}',
+          usuario: actor,
+          clienteId: clienteId);
+      await marcarCambio(tx, clienteId);
+      return (await cargar(tx, [clienteId])).first;
+    });
+  }
+
   /// Modifica el último movimiento del cliente. Solo queda constancia en la auditoría.
   Future<({Cliente cliente, bool reabierta, bool saldada})> editarMovimiento(
       Actor actor, String clienteId, String movimientoId, List<Detalle> detalles, String notas) async {

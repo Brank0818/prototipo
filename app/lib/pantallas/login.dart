@@ -5,7 +5,7 @@ import '../datos/estado.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
 
-/// Inicio de sesión, como `js/views/login.js`: marca, saludo, ilustración y formulario.
+/// Inicio de sesión: logo y título centrados, y el formulario en el centro de la pantalla.
 class PantallaLogin extends StatefulWidget {
   const PantallaLogin({super.key});
   @override
@@ -79,13 +79,7 @@ class _PantallaLoginState extends State<PantallaLogin> {
                 child: AutofillGroup(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const _Marca(),
-                    const SizedBox(height: 30),
-                    const Text('¡Hola!', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300, height: 1.2, letterSpacing: -0.34)),
-                    const SizedBox(height: 4),
-                    Text('Control de deudas de dinero y balones', style: TextStyle(fontSize: 14, color: Colores.texto2)),
-                    const SizedBox(height: 22),
-                    const AspectRatio(aspectRatio: 320 / 176, child: CustomPaint(painter: _Ilustracion())),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 28),
                     if (e.sesionExpirada)
                       AlertaFormulario('Tu sesión terminó. Vuelve a entrar: lo registrado sin conexión sigue guardado en este celular.',
                           color: Colores.acento, fondo: Colores.acentoSuave, icono: Ic.info),
@@ -165,22 +159,20 @@ class _PantallaLoginState extends State<PantallaLogin> {
   }
 }
 
-/// `.nav-brand`: cuadro lavanda con el balón y el nombre de la app.
+/// Logo (cuadro lavanda con el balón) y el nombre de la app, centrados.
 class _Marca extends StatelessWidget {
   const _Marca();
   @override
-  Widget build(BuildContext context) => Row(children: [
+  Widget build(BuildContext context) => Column(children: [
         Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(color: Colores.acento, borderRadius: BorderRadius.circular(11)),
-          child: Center(child: Icono(Ic.cylinder, tamano: 21, grosor: 1.9, color: Colores.acentoTinta)),
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(color: Colores.acento, borderRadius: BorderRadius.circular(18)),
+          child: Center(child: Icono(Ic.cylinder, tamano: 34, grosor: 1.9, color: Colores.acentoTinta)),
         ),
-        const SizedBox(width: 12),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('GLP Control', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, height: 1.2)),
-          Text('Deudas de clientes', style: TextStyle(fontSize: 12, color: Colores.apagado, height: 1.2)),
-        ]),
+        const SizedBox(height: 16),
+        const Text('GLP Control',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w400, height: 1.15, letterSpacing: -0.34)),
       ]);
 }
 
@@ -213,103 +205,4 @@ class _BotonFlecha extends StatelessWidget {
           ),
         ),
       );
-}
-
-/// La ilustración SVG de `login.js` (viewBox 320 × 176): tarjeta de saldo con gráfico lavanda luminoso.
-class _Ilustracion extends CustomPainter {
-  const _Ilustracion();
-
-  static final _curva = rutaSvg('M150 150c12 0 16-22 30-22s16 14 30 10 16-30 32-32 16 14 30 6 14-34 28-40');
-  static final _area = rutaSvg('M150 150c12 0 16-22 30-22s16 14 30 10 16-30 32-32 16 14 30 6 14-34 28-40V176H150z');
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 320);
-    final tarjeta = RRect.fromRectAndRadius(const Rect.fromLTWH(0.75, 0.75, 318.5, 174.5), const Radius.circular(20));
-
-    // drop-shadow(0 20px 40px rgba(0,0,0,.5))
-    canvas.drawRRect(tarjeta.shift(const Offset(0, 20)),
-        Paint()
-          ..color = Colores.claro ? const Color(0x24000000) : const Color(0x80000000)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20));
-    canvas.drawRRect(
-        tarjeta,
-        Paint()
-          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colores.superficie2, Colores.superficie])
-              .createShader(const Rect.fromLTWH(0, 0, 320, 176)));
-    canvas.drawRRect(
-        tarjeta,
-        Paint()
-          ..color = Colores.linea
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5);
-
-    Paint trazo(Color c, double w) => Paint()
-      ..color = c
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Icono del balón.
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(18, 18, 32, 32), const Radius.circular(9)), Paint()..color = Colores.acento);
-    final tinta = trazo(Colores.acentoTinta, 1.8);
-    canvas.drawPath(rutaSvg('M31.5 25v-1.6c0-.5.4-.9.9-.9h3.2c.5 0 .9.4.9.9V25'), tinta);
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(27, 25, 14, 19), const Radius.circular(5)), tinta);
-    canvas.drawLine(const Offset(27, 31.5), const Offset(41, 31.5), tinta);
-
-    // Textos (y = línea base, como en SVG).
-    void texto(String t, double x, double y, double tam, Color c, {FontWeight peso = FontWeight.w400, bool centro = false, List<TextSpan> mas = const []}) {
-      final tp = TextPainter(
-        text: TextSpan(text: t, style: TextStyle(fontFamily: fuente, fontSize: tam, color: c, fontWeight: peso), children: mas),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-      tp.paint(canvas, Offset(centro ? x - tp.width / 2 : x, y - base));
-    }
-
-    final gris = Colores.apagado;
-    texto('Deuda de balones', 62, 30, 11, gris);
-    texto('Balón 10 kg', 62, 46, 15, Colores.texto);
-    texto('Saldo pendiente', 18, 84, 11, gris);
-    texto('S/ 1,328', 18, 118, 34, Colores.texto,
-        peso: FontWeight.w300, mas: [TextSpan(text: '.00', style: TextStyle(fontSize: 20, color: Colores.apagado))]);
-    texto('12.4% cobrado', 36, 144, 12, Colores.verde);
-
-    canvas.drawCircle(const Offset(25, 140), 6, Paint()..color = Colores.verde);
-    canvas.drawPath(rutaSvg('M22.4 140.2l1.8 1.8 3.4-3.6'), trazo(Colores.fondo, 1.6));
-
-    // Botón de flecha arriba a la derecha.
-    canvas.drawCircle(const Offset(294, 34), 14, trazo(Colores.linea2, 1.5));
-    canvas.drawPath(rutaSvg('M289.5 38.5l9-9M291 29.5h7.5V37'), trazo(Colores.texto, 1.6));
-
-    // Línea base punteada.
-    final base = trazo(Colores.linea2, 1.2)..strokeCap = StrokeCap.butt;
-    for (var x = 150.0; x < 320; x += 7) {
-      canvas.drawLine(Offset(x, 140), Offset(x + 3, 140), base);
-    }
-
-    // Área y curva luminosa.
-    canvas.drawPath(
-        _area,
-        Paint()
-          ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x47B6A8FF), Color(0x00B6A8FF)])
-              .createShader(_area.getBounds()));
-    canvas.drawPath(_curva, trazo(Colores.acento, 2.4)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5));
-    canvas.drawPath(_curva, trazo(Colores.acento, 2.4));
-    canvas.drawCircle(const Offset(242, 106), 4.5, Paint()..color = Colores.fondo);
-    canvas.drawCircle(const Offset(242, 106), 4.5, trazo(Colores.acento, 2));
-
-    // Globo «+S/ 245».
-    final globo = RRect.fromRectAndRadius(const Rect.fromLTWH(214, 78, 56, 20), const Radius.circular(7));
-    canvas.drawRRect(globo, Paint()..color = Colores.superficie3);
-    canvas.drawRRect(globo, trazo(Colores.linea2, 1));
-    texto('+S/ 245', 242, 92, 11, Colores.texto, centro: true);
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Ilustracion old) => false;
 }

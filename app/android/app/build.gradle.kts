@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Push con Firebase Cloud Messaging: descarga google-services.json de la consola de Firebase
+// (app Android con el paquete pe.glpcontrol.glp_control) y ponlo en esta carpeta.
+// Sin él la app compila igual y recibe las notificaciones al sincronizar.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "pe.glpcontrol.glp_control"
     // flutter_local_notifications necesita compileSdk 37 o superior.

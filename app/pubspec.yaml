@@ -46,6 +46,10 @@ dependencies:
   path: ^1.9.1
   glp_dominio:
     path: ../paquetes/glp_dominio
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
+  pdf: ^3.13.1
+  file_picker: ^13.6.1
 
 dev_dependencies:
   flutter_test:

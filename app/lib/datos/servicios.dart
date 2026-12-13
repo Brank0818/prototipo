@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart' show Color;
@@ -40,6 +41,11 @@ abstract class Notificador {
 }
 
 class NotificadorAndroid implements Notificador {
+  /// Pedir el permiso necesita la pantalla de la app: en el isolate del push en
+  /// segundo plano no hay Activity y el plugin falla (NullPointerException) sin mostrar nada.
+  final bool pedirPermiso;
+  NotificadorAndroid({this.pedirPermiso = true});
+
   final _plugin = FlutterLocalNotificationsPlugin();
   final _toques = StreamController<String>.broadcast();
   var _listo = false;
@@ -57,8 +63,14 @@ class NotificadorAndroid implements Notificador {
         if (id != null && id.isNotEmpty) _toques.add(id);
       },
     );
-    await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
     _listo = true;
+    if (pedirPermiso) {
+      try {
+        await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+      } catch (e) {
+        debugPrint('No se pudo pedir el permiso de notificaciones: $e');
+      }
+    }
   }
 
   @override

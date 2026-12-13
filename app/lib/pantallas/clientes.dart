@@ -31,6 +31,13 @@ class _PantallaClientesState extends State<PantallaClientes> {
 
   void _abrir(Cliente c) => _ir(PantallaDetalleCliente(c.id));
 
+  /// Búsqueda sin resultados: registra ese cliente con lo buscado ya escrito y limpia la búsqueda.
+  void _agregarBuscado(String consulta) {
+    _buscar.clear();
+    setState(() => _consulta = '');
+    _ir(PantallaFormularioCliente.desdeBusqueda(consulta));
+  }
+
   @override
   Widget build(BuildContext context) {
     final e = context.watch<EstadoApp>();
@@ -44,7 +51,12 @@ class _PantallaClientesState extends State<PantallaClientes> {
       cuerpo = [
         Seccion('Resultados', extra: Contador(r.length)),
         if (r.isEmpty)
-          EstadoVacio(icono: Ic.search, titulo: 'Sin resultados', mensaje: 'Ningún cliente coincide con “$consulta”.')
+          EstadoVacio(
+            icono: Ic.search,
+            titulo: 'Sin resultados',
+            mensaje: 'Ningún cliente coincide con “$consulta”.',
+            accion: Boton('Agregar cliente', icono: Ic.plus, alPulsar: () => _agregarBuscado(consulta)),
+          )
         else
           _Rejilla([for (final x in r) _TarjetaCliente(x, sinEnviar: sinEnviar(x), alPulsar: () => _abrir(x.cliente))]),
       ];

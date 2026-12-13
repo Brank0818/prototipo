@@ -13,6 +13,7 @@ import 'movimiento.dart';
 /// cliente desactivado) Eliminar están en el menú kebab.
 /// Solo el último movimiento del cliente tiene el botón Editar (requiere conexión).
 /// Tocar o mantener pulsado un movimiento muestra lo que se debía justo después de él.
+/// Un administrador elimina una deuda saldada manteniendo pulsada su cabecera.
 class PantallaDetalleCliente extends StatelessWidget {
   final String clienteId;
   const PantallaDetalleCliente(this.clienteId, {super.key});
@@ -202,6 +203,44 @@ class _Deuda extends StatefulWidget {
 
 class _DeudaState extends State<_Deuda> {
   late var _abierta = widget.abierta;
+  Offset? _punto;
+
+  /// Menú de la deuda saldada junto a la pulsación; eliminar pide confirmación (requiere conexión).
+  Future<void> _opciones(Offset punto) async {
+    final e = context.read<EstadoApp>();
+    final k = widget.k;
+    final pantalla = MediaQuery.sizeOf(context);
+    final eliminar = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromLTRB(punto.dx, punto.dy, pantalla.width - punto.dx, pantalla.height - punto.dy),
+      constraints: const BoxConstraints.tightFor(width: 220),
+      items: [
+        PopupMenuItem<bool>(
+          value: true,
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(children: [
+            Icono(Ic.trash, tamano: 18, color: Colores.rojo),
+            const SizedBox(width: 12),
+            Flexible(child: Text('Eliminar deuda', style: TextStyle(fontSize: 14, color: Colores.rojo))),
+          ]),
+        ),
+      ],
+    );
+    if (eliminar != true || !mounted) return;
+    final ok = await confirmar(context,
+        titulo: '¿Eliminar deuda saldada?',
+        mensaje: 'Se borrarán esta deuda y ${plural(k.movimientos.length, 'movimiento', 'movimientos')} de su historial. '
+            'Quedará constancia en la auditoría. No se puede deshacer y requiere conexión.',
+        aceptar: 'Eliminar',
+        icono: Ic.trash);
+    if (!ok || !mounted) return;
+    final hecho = await intentar(context, () async {
+      await e.eliminarContrato(widget.clienteId, k.id);
+      return true;
+    }, tituloError: 'No se pudo eliminar');
+    if (hecho == true && mounted) avisar(context, 'Deuda eliminada');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -209,6 +248,7 @@ class _DeudaState extends State<_Deuda> {
     final movimientos = [...k.movimientos]..sort((a, b) => b.fecha.compareTo(a.fecha));
     final fechas = ['Inicio ${formatoFechaHora(k.creadoEn)}', if (!k.activo && k.canceladoEn != null) 'Saldada ${formatoFechaHora(k.canceladoEn!)}'];
     final estiloEdad = TextStyle(fontSize: 12.5, color: Colores.apagado);
+    final eliminable = !k.activo && context.select<EstadoApp, bool>((e) => e.esAdmin);
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -224,6 +264,9 @@ class _DeudaState extends State<_Deuda> {
             color: _abierta ? Colores.superficie2 : Colors.transparent,
             child: InkWell(
               onTap: () => setState(() => _abierta = !_abierta),
+              // onTapDown llega antes que la pulsación larga: guarda dónde abrir el menú.
+              onTapDown: eliminable ? (d) => _punto = d.globalPosition : null,
+              onLongPress: eliminable ? () => _opciones(_punto ?? Offset.zero) : null,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 56),
                 padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),

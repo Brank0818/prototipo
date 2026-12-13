@@ -10,9 +10,10 @@ dependencies:
   crypto: ^3.0.8
   glp_dominio:
     path: ../paquetes/glp_dominio
+  googleapis_auth: ^2.4.0
+  http: ^1.7.0
   postgres: ^3.7.0
   shelf: ^1.4.3
   shelf_router: ^1.1.5
 dev_dependencies:
-  http: ^1.6.0
   test: ^1.33.0

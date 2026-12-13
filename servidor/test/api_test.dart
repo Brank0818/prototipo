@@ -308,6 +308,76 @@ void main() {
     expect(r.single['estado'], 'rechazada');
   });
 
+  test('eliminar deudas saldadas: solo un administrador y nunca la activa', () async {
+    final c = nuevoUuid();
+    await enviar(ana, [
+      opCliente(c, 'Deudas Para Borrar'),
+      opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 1000}]),
+      opMovimiento(c, [{'concepto': 'pago_dinero', 'monto': 1000}]),
+      opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 300}]),
+    ]);
+    final contratos = (await cliente(ana, c))['contratos'] as List;
+    final saldada = contratos.firstWhere((k) => k['estado'] != 'activo')['id'];
+    final activa = contratos.firstWhere((k) => k['estado'] == 'activo')['id'];
+    final (_, antes) = await llamar('GET', '/sync?desde=0', token: ana);
+
+    expect((await llamar('DELETE', '/clientes/$c/contratos/$saldada', token: ana)).$1, 403);
+    expect((await llamar('DELETE', '/clientes/$c/contratos/$activa', token: admin)).$1, 409);
+    final (e, j) = await llamar('DELETE', '/clientes/$c/contratos/$saldada', token: admin);
+    expect(e, 200, reason: '$j');
+    expect([for (final k in (j['cliente'] as Map)['contratos'] as List) k['id']], [activa]);
+
+    final (_, despues) = await llamar('GET', '/sync?desde=${antes['cursor']}', token: ana);
+    expect([for (final x in despues['clientes'] as List) x['id']], contains(c));
+    final (_, aud) = await llamar('GET', '/auditoria?q=Deuda eliminada', token: ana);
+    expect((aud['registros'] as List).first['descripcion'], contains('DEUDAS PARA BORRAR · 2 movimientos'));
+  });
+
+  test('contador de auditoría: registros visibles de otros usuarios', () async {
+    final (_, cero) = await llamar('GET', '/auditoria/nuevos', token: ana);
+    expect(cero['nuevos'], 0);
+    final c = nuevoUuid();
+    await enviar(admin, [opCliente(c, 'Contador Auditoria'), opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 100}])]);
+    final (_, ana1) = await llamar('GET', '/auditoria/nuevos?desde=${cero['ultimo']}', token: ana);
+    // Ana (trabajadora) no ve el alta del cliente, solo el movimiento y la deuda.
+    expect(ana1['nuevos'], 2);
+    final (_, propio) = await llamar('GET', '/auditoria/nuevos?desde=${cero['ultimo']}', token: admin);
+    expect(propio['nuevos'], 0);
+  });
+
+  test('push con FCM: cada notificación nueva va a los celulares con sesión abierta', () async {
+    final envio = _EnvioFalso();
+    final push = RepartidorPush(bd, envio);
+    await push.iniciar(url!);
+    addTearDown(push.detener);
+
+    final celularAna = await entrar('ana', 'clave1');
+    expect((await llamar('POST', '/auth/push', token: celularAna, cuerpo: {'token': 'tok-ana'})).$1, 200);
+    // El mismo celular con una sesión anterior: solo la más reciente recibe el push.
+    expect((await llamar('POST', '/auth/push', token: ana, cuerpo: {'token': 'tok-ana'})).$1, 200);
+    expect((await llamar('POST', '/auth/push', token: celularAna, cuerpo: {'token': 'tok-ana'})).$1, 200);
+
+    final c = nuevoUuid();
+    await enviar(admin, [opCliente(c, 'Cliente Push'), opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 700}])]);
+    List<(String, Map<String, String>)> aAna() => envio.enviados.where((e) => e.$1 == 'tok-ana' && e.$2['cliente_id'] == c).toList();
+    for (var i = 0; i < 50 && aAna().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await push.procesar();
+    expect(aAna(), hasLength(1));
+    expect(aAna().single.$2['tipo'], 'movimiento');
+    final datos = aAna().single.$2;
+    expect(datos['cliente_id'], c);
+    expect((jsonDecode(datos['datos']!) as Map)['cliente'], 'CLIENTE PUSH');
+
+    // Token inválido: se borra; al cerrar sesión tampoco se envía.
+    envio.invalidos.add('tok-ana');
+    await enviar(admin, [opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 100}])]);
+    await push.procesar();
+    final fila = await bd.pool.execute('select count(*) from sesiones where fcm_token is not null');
+    expect(fila.first[0], 0);
+  });
+
   test('desactivar un usuario cierra sus sesiones; queda al menos un admin', () async {
     final (_, lista) = await llamar('GET', '/usuarios', token: admin);
     final luisId = (lista['usuarios'] as List).firstWhere((u) => u['usuario'] == 'luis')['id'];
@@ -316,6 +386,29 @@ void main() {
     expect((await llamar('GET', '/auth/yo', token: luis)).$1, 401);
     expect((await llamar('POST', '/auth/login', cuerpo: {'usuario': 'luis', 'clave': 'clave1'})).$1, 403);
     expect((await llamar('PUT', '/usuarios/$adminId', token: admin, cuerpo: {'rol': 'trabajador'})).$1, 409);
+  });
+
+  test('eliminar usuarios: solo desactivados; su nombre queda libre y el historial intacto', () async {
+    final (_, lista) = await llamar('GET', '/usuarios', token: admin);
+    final anaId = (lista['usuarios'] as List).firstWhere((u) => u['usuario'] == 'ana')['id'];
+    final luisId = (lista['usuarios'] as List).firstWhere((u) => u['usuario'] == 'luis')['id'];
+    final adminId = (lista['usuarios'] as List).firstWhere((u) => u['usuario'] == 'admin')['id'];
+
+    expect((await llamar('DELETE', '/usuarios/$luisId', token: ana)).$1, 403);
+    expect((await llamar('DELETE', '/usuarios/$anaId', token: admin)).$1, 409); // activa
+    expect((await llamar('DELETE', '/usuarios/$adminId', token: admin)).$1, 409); // uno mismo
+    final (e, j) = await llamar('DELETE', '/usuarios/$luisId', token: admin); // luis ya está desactivado
+    expect(e, 200, reason: '$j');
+    expect((await llamar('DELETE', '/usuarios/$luisId', token: admin)).$1, 404);
+
+    final (_, despues) = await llamar('GET', '/usuarios', token: admin);
+    expect([for (final u in despues['usuarios'] as List) u['usuario']], isNot(contains('luis')));
+    expect((await llamar('POST', '/auth/login', cuerpo: {'usuario': 'luis', 'clave': 'clave1'})).$1, 401);
+    // El nombre de usuario se puede volver a usar.
+    final (creado, _) = await llamar('POST', '/usuarios', token: admin, cuerpo: {'usuario': 'luis', 'nombre': 'Luis Nuevo', 'rol': 'trabajador', 'clave': 'clave2'});
+    expect(creado, 201);
+    final (_, aud) = await llamar('GET', '/auditoria?q=Usuario eliminado', token: admin);
+    expect((aud['registros'] as List).first['descripcion'], contains('@luis'));
   });
 
   test('deudas antiguas generan una notificación una sola vez', () async {
@@ -335,4 +428,15 @@ void main() {
     final (_, n2) = await llamar('GET', '/notificaciones', token: ana);
     expect(n2['no_leidas'], 0);
   });
+}
+
+class _EnvioFalso implements EnvioPush {
+  final enviados = <(String, Map<String, String>)>[];
+  final invalidos = <String>{};
+  @override
+  Future<ResultadoPush> enviar(String token, Map<String, String> datos) async {
+    if (invalidos.contains(token)) return ResultadoPush.tokenInvalido;
+    enviados.add((token, datos));
+    return ResultadoPush.enviado;
+  }
 }

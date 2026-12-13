@@ -58,7 +58,7 @@ class Sesiones {
     }
 
     final filas = await bd.pool.execute(
-      Sql.named('select id, usuario, nombre, rol, activo, clave_hash = crypt(@clave, clave_hash) as ok from usuarios where usuario = @u'),
+      Sql.named('select id, usuario, nombre, rol, activo, clave_hash = crypt(@clave, clave_hash) as ok from usuarios where usuario = @u and eliminado_en is null'),
       parameters: {'u': nombreUsuario, 'clave': clave},
     );
     if (filas.isEmpty || filas.first.toColumnMap()['ok'] != true) {
@@ -92,8 +92,21 @@ class Sesiones {
 
   Future<void> cerrar(Actor actor) async {
     await bd.pool.runTx((tx) async {
-      await tx.execute(Sql.named('update sesiones set cerrada_en = now() where id = @id:uuid and cerrada_en is null'), parameters: {'id': actor.sesionId});
+      await tx.execute(Sql.named('update sesiones set cerrada_en = now(), fcm_token = null where id = @id:uuid and cerrada_en is null'),
+          parameters: {'id': actor.sesionId});
       await auditar(tx, tipo: 'sesion', accion: 'Cierre de sesión', descripcion: '@${actor.usuario}', usuario: actor);
+    });
+  }
+
+  /// Guarda el token FCM del celular de esta sesión (vacío: deja de recibir push).
+  /// Un mismo celular solo queda en su sesión más reciente.
+  Future<void> registrarPush(Actor actor, String token) async {
+    final t = token.trim();
+    await bd.pool.runTx((tx) async {
+      if (t.isNotEmpty) {
+        await tx.execute(Sql.named('update sesiones set fcm_token = null where fcm_token = @t and id <> @s:uuid'), parameters: {'t': t, 's': actor.sesionId});
+      }
+      await tx.execute(Sql.named('update sesiones set fcm_token = @t where id = @s:uuid'), parameters: {'t': t.isEmpty ? null : t, 's': actor.sesionId});
     });
   }
 

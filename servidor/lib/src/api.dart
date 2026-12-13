@@ -45,6 +45,11 @@ class Api {
       await sesiones.cerrar(req.actor);
       return json({'ok': true});
     });
+    // Token de Firebase Cloud Messaging del celular de esta sesión.
+    r.post('/auth/push', (Request req) async {
+      await sesiones.registrarPush(req.actor, texto(await leerJson(req), 'token'));
+      return json({'ok': true});
+    });
     r.get('/auth/yo', (Request req) => json({'usuario': req.actor.perfil.toJson()}));
     r.post('/auth/clave', (Request req) async {
       final j = await leerJson(req);
@@ -94,6 +99,10 @@ class Api {
       await clientes.eliminarCliente(req.actor, id, texto(await leerJson(req), 'nombre'));
       return json({'ok': true});
     });
+    r.delete('/clientes/<id>/contratos/<kid>', (Request req, String id, String kid) async {
+      final c = await clientes.eliminarContrato(req.actor, id, kid);
+      return json({'cliente': c.toJson()});
+    });
     r.put('/clientes/<id>/movimientos/<mid>', (Request req, String id, String mid) async {
       final j = await leerJson(req);
       final detalles = detallesDesdeJson(j['detalles']);
@@ -125,6 +134,20 @@ class Api {
           }(),
       ];
       return json({'registros': lista, 'hay_mas': filas.length > limite});
+    });
+
+    // Contador de la pestaña Auditoría: registros visibles de otros usuarios posteriores a [desde].
+    r.get('/auditoria/nuevos', (Request req) async {
+      final desde = int.tryParse(req.url.queryParameters['desde'] ?? '');
+      final f = (await bd.pool.execute(
+        Sql.named('select count(*) filter (where @d:int8 is not null and id > @d:int8 and usuario_id is distinct from @u:uuid) as nuevos, '
+            'coalesce(max(id), 0) as ultimo from auditoria '
+            "where (@admin:boolean or tipo in ('movimiento', 'contrato'))"),
+        parameters: {'d': desde, 'u': req.actor.id, 'admin': req.actor.esAdmin},
+      ))
+          .first
+          .toColumnMap();
+      return json({'nuevos': f['nuevos'], 'ultimo': f['ultimo']});
     });
 
     /* ---------- Operaciones rechazadas al sincronizar ---------- */
@@ -196,6 +219,11 @@ class Api {
     r.put('/usuarios/<id>', (Request req, String id) async {
       if (!esUuid(id)) throw const ErrorApi.noEncontrado('El usuario no existe.');
       await usuarios.actualizar(req.actor, id, await leerJson(req));
+      return json({'ok': true});
+    });
+    r.delete('/usuarios/<id>', (Request req, String id) async {
+      if (!esUuid(id)) throw const ErrorApi.noEncontrado('El usuario no existe.');
+      await usuarios.eliminar(req.actor, id);
       return json({'ok': true});
     });
 

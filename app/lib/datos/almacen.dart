@@ -62,7 +62,7 @@ class Pendiente {
 }
 
 /// Persistencia local del dispositivo: copia de los clientes del servidor,
-/// cola de operaciones sin enviar, notificaciones y preferencias.
+/// cola de operaciones sin enviar y preferencias.
 abstract class Almacen {
   Future<Map<String, Map<String, dynamic>>> clientes();
   Future<void> guardarClientes(List<Map<String, dynamic>> clientes);
@@ -73,8 +73,6 @@ abstract class Almacen {
   Future<void> agregarPendiente(Pendiente p);
   Future<void> rechazarPendiente(String id, String motivo);
   Future<void> eliminarPendientes(Iterable<String> ids);
-  Future<List<Map<String, dynamic>>> notificaciones();
-  Future<void> guardarNotificaciones(List<Map<String, dynamic>> lista);
   Future<String?> leer(String clave);
   Future<void> escribir(String clave, String? valor);
 
@@ -89,14 +87,17 @@ class AlmacenSqlite implements Almacen {
   static Future<AlmacenSqlite> abrir() async {
     final db = await openDatabase(
       p.join(await getDatabasesPath(), 'glp_control.db'),
-      version: 1,
+      version: 2,
+      // v2: las notificaciones ya no se guardan (solo se muestran en el sistema).
+      onUpgrade: (db, antes, _) async {
+        if (antes < 2) await db.execute('drop table if exists notificaciones');
+      },
       onCreate: (db, _) async {
         await db.execute('create table meta (clave text primary key, valor text)');
         await db.execute('create table clientes (id text primary key, version integer not null, json text not null)');
         await db.execute('create table pendientes (orden integer primary key autoincrement, id text not null unique, usuario_id text not null, '
             'usuario_nombre text, tipo text not null, cliente_id text not null, fecha text not null, datos text not null, '
             "estado text not null default 'pendiente', motivo text)");
-        await db.execute('create table notificaciones (id integer primary key, json text not null)');
       },
     );
     return AlmacenSqlite._(db);
@@ -146,20 +147,6 @@ class AlmacenSqlite implements Almacen {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> notificaciones() async =>
-      [for (final f in await _db.query('notificaciones', orderBy: 'id desc')) (jsonDecode(f['json'] as String) as Map).cast<String, dynamic>()];
-
-  @override
-  Future<void> guardarNotificaciones(List<Map<String, dynamic>> lista) async {
-    await _db.transaction((tx) async {
-      await tx.delete('notificaciones');
-      for (final n in lista) {
-        await tx.insert('notificaciones', {'id': n['id'], 'json': jsonEncode(n)});
-      }
-    });
-  }
-
-  @override
   Future<String?> leer(String clave) async {
     final f = await _db.query('meta', where: 'clave = ?', whereArgs: [clave]);
     return f.isEmpty ? null : f.first['valor'] as String?;
@@ -177,7 +164,6 @@ class AlmacenSqlite implements Almacen {
   @override
   Future<void> vaciarCopia() async {
     await _db.delete('clientes');
-    await _db.delete('notificaciones');
     await _db.delete('meta', where: 'clave = ?', whereArgs: ['cursor']);
   }
 }
@@ -186,7 +172,6 @@ class AlmacenSqlite implements Almacen {
 class AlmacenMemoria implements Almacen {
   final _clientes = <String, Map<String, dynamic>>{};
   final _pendientes = <Pendiente>[];
-  var _notificaciones = <Map<String, dynamic>>[];
   final _meta = <String, String>{};
   var _orden = 0;
 
@@ -219,17 +204,12 @@ class AlmacenMemoria implements Almacen {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> notificaciones() async => List.of(_notificaciones);
-  @override
-  Future<void> guardarNotificaciones(List<Map<String, dynamic>> lista) async => _notificaciones = List.of(lista);
-  @override
   Future<String?> leer(String clave) async => _meta[clave];
   @override
   Future<void> escribir(String clave, String? valor) async => valor == null ? _meta.remove(clave) : _meta[clave] = valor;
   @override
   Future<void> vaciarCopia() async {
     _clientes.clear();
-    _notificaciones = [];
     _meta.remove('cursor');
   }
 }

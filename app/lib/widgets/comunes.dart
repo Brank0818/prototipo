@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../datos/estado.dart';
-import '../pantallas/avisos.dart';
 import '../tema.dart';
 import 'iconos.dart';
 
@@ -20,8 +19,7 @@ export 'iconos.dart';
 // Navegación principal (barra inferior flotante)
 // ---------------------------------------------------------------------------
 
-/// Pestañas de la barra inferior: las de la web más «Avisos» (solo en la app).
-/// Los trabajadores no ven la auditoría.
+/// Pestañas de la barra inferior.
 List<(String, String, List<Forma>)> pestanasDe({required bool admin}) => [
       ('clientes', 'Clientes', Ic.users),
       ('resumen', 'Resumen', Ic.chart),
@@ -85,6 +83,8 @@ class NavegacionInferior extends StatelessWidget {
                           etiqueta: etiqueta,
                           icono: icono,
                           activo: id == activa,
+                          // Registros de auditoría de otros usuarios desde la última vez que se abrió la pestaña.
+                          contador: id == 'auditoria' && id != activa ? e.auditoriaNuevos : 0,
                           alPulsar: () => alElegir(id),
                         ),
                       ),
@@ -104,8 +104,9 @@ class _ItemNav extends StatelessWidget {
   final String etiqueta;
   final List<Forma> icono;
   final bool activo;
+  final int contador;
   final VoidCallback alPulsar;
-  const _ItemNav({required this.etiqueta, required this.icono, required this.activo, required this.alPulsar});
+  const _ItemNav({required this.etiqueta, required this.icono, required this.activo, this.contador = 0, required this.alPulsar});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -118,7 +119,10 @@ class _ItemNav extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radios.md),
             onTap: alPulsar,
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icono(icono, color: activo ? Colores.acento : Colores.apagado),
+              Stack(clipBehavior: Clip.none, children: [
+                Icono(icono, color: activo ? Colores.acento : Colores.apagado),
+                if (contador > 0) Positioned(left: 12, top: -7, child: IgnorePointer(child: _Insignia(contador))),
+              ]),
               const SizedBox(height: 4),
               Text(etiqueta,
                   maxLines: 1,
@@ -148,6 +152,9 @@ class Pantalla extends StatelessWidget {
   final List<OpcionMenu> menu;
   final String? menuTitulo;
 
+  /// Control a la derecha del título cuando la pantalla no tiene menú (interruptor del tema en Ajustes).
+  final Widget? accion;
+
   /// Contenido bajo el título (búsqueda), como `.topbar-extra`.
   final Widget? extra;
   final List<Widget> hijos;
@@ -174,6 +181,7 @@ class Pantalla extends StatelessWidget {
     this.atras = false,
     this.menu = const [],
     this.menuTitulo,
+    this.accion,
     this.extra,
     this.estrecho = false,
     this.navegacion,
@@ -204,7 +212,7 @@ class Pantalla extends StatelessWidget {
       backgroundColor: Colores.fondo,
       body: Stack(children: [
         Column(children: [
-          BarraSuperior(titulo: titulo, atras: atras, menu: menu, menuTitulo: menuTitulo, extra: extra),
+          BarraSuperior(titulo: titulo, atras: atras, menu: menu, menuTitulo: menuTitulo, accion: accion, extra: extra),
           if (sincronizacion) const BarraSincronizacion(),
           Expanded(child: lista),
           if (pie != null)
@@ -224,14 +232,15 @@ class Pantalla extends StatelessWidget {
   }
 }
 
-/// `.topbar`: título grande y fino a la izquierda, menú kebab a la derecha.
+/// `.topbar`: título grande y fino a la izquierda; a la derecha, el menú kebab (solo si la pantalla tiene opciones) o [accion].
 class BarraSuperior extends StatelessWidget {
   final String titulo;
   final bool atras;
   final List<OpcionMenu> menu;
   final String? menuTitulo;
+  final Widget? accion;
   final Widget? extra;
-  const BarraSuperior({super.key, required this.titulo, this.atras = false, this.menu = const [], this.menuTitulo, this.extra});
+  const BarraSuperior({super.key, required this.titulo, this.atras = false, this.menu = const [], this.menuTitulo, this.accion, this.extra});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -252,8 +261,10 @@ class BarraSuperior extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w400, height: 1.2, letterSpacing: -0.22)),
               ),
-              const SizedBox(width: 12),
-              MenuKebab(opciones: menu, titulo: menuTitulo),
+              if (menu.isNotEmpty) ...[const SizedBox(width: 12), MenuKebab(opciones: menu, titulo: menuTitulo)] else if (accion != null) ...[
+                const SizedBox(width: 12),
+                accion!,
+              ],
             ]),
           ),
           if (extra != null) Padding(padding: const EdgeInsets.only(top: 12), child: extra),
@@ -300,39 +311,21 @@ class _CajaIcono extends StatelessWidget {
   }
 }
 
-/// `.kebab` + `.menu`: opciones de la pantalla y cerrar sesión.
+/// `.kebab` + `.menu`: opciones de la pantalla (solo el detalle del cliente tiene menú).
 class MenuKebab extends StatelessWidget {
   final List<OpcionMenu> opciones;
   final String? titulo;
-  const MenuKebab({super.key, this.opciones = const [], this.titulo});
+  const MenuKebab({super.key, required this.opciones, this.titulo});
 
   @override
-  Widget build(BuildContext context) {
-    final e = context.watch<EstadoApp>();
-    final propias = opciones.isNotEmpty;
-    // Avisos (notificaciones sin leer y operaciones rechazadas) viven en el menú de las pestañas.
-    final avisos = propias ? 0 : e.noLeidas + e.rechazadas.length;
-
-    PopupMenuEntry<VoidCallback> item(OpcionMenu o) => PopupMenuItem<VoidCallback>(
-          value: o.accion,
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(children: [
-            Icono(o.icono, tamano: 18, color: Colores.texto2),
-            const SizedBox(width: 12),
-            Flexible(child: Text(o.etiqueta, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Colores.texto2))),
-          ]),
-        );
-
-    return Tooltip(
-      message: 'Menú',
-      child: PopupMenuButton<VoidCallback>(
-        tooltip: '',
-        offset: const Offset(0, 48),
-        constraints: const BoxConstraints.tightFor(width: 268),
-        onSelected: (accion) => accion(),
-        itemBuilder: (_) => [
-          if (propias) ...[
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Menú',
+        child: PopupMenuButton<VoidCallback>(
+          tooltip: '',
+          offset: const Offset(0, 48),
+          constraints: const BoxConstraints.tightFor(width: 268),
+          onSelected: (accion) => accion(),
+          itemBuilder: (_) => [
             if (titulo != null)
               _FijoMenu(
                 alto: 26,
@@ -341,36 +334,75 @@ class MenuKebab extends StatelessWidget {
                   child: Text(titulo!.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, letterSpacing: 0.66, color: Colores.apagado)),
                 ),
               ),
-            for (final o in opciones) item(o),
-            const _FijoMenu(alto: 9, child: _SeparadorMenu()),
+            for (final o in opciones)
+              PopupMenuItem<VoidCallback>(
+                value: o.accion,
+                height: 42,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(children: [
+                  Icono(o.icono, tamano: 18, color: Colores.texto2),
+                  const SizedBox(width: 12),
+                  Flexible(child: Text(o.etiqueta, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Colores.texto2))),
+                ]),
+              ),
           ],
-          if (!propias) ...[
-            PopupMenuItem<VoidCallback>(
-              value: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaAvisos())),
-              height: 42,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(children: [
-                Icono(Ic.bell, tamano: 18, color: Colores.texto2),
-                const SizedBox(width: 12),
-                Expanded(child: Text('Avisos', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Colores.texto2))),
-                if (avisos > 0) _Insignia(avisos),
-              ]),
-            ),
-            item(OpcionMenu('Ajustes', Ic.sliders, () => Navegacion.ir(context, 'ajustes'))),
-            if (e.esAdmin) item(OpcionMenu('Historial de auditoría', Ic.audit, () => Navegacion.ir(context, 'auditoria'))),
-          ],
-          item(OpcionMenu('Cerrar sesión', Ic.logout, () => cerrarSesion(context))),
-        ],
-        child: Stack(clipBehavior: Clip.none, children: [
-          const _CajaIcono(Ic.kebab, redondo: true),
-          if (avisos > 0) Positioned(right: -4, top: -4, child: IgnorePointer(child: _Insignia(avisos))),
-        ]),
-      ),
-    );
-  }
+          child: const _CajaIcono(Ic.kebab, redondo: true),
+        ),
+      );
 }
 
-/// Contador lavanda de avisos pendientes.
+/// Interruptor del tema con sol (claro) y luna (oscuro) en el botón deslizante.
+class InterruptorTema extends StatelessWidget {
+  final bool claro;
+  final ValueChanged<bool> alCambiar;
+  const InterruptorTema({super.key, required this.claro, required this.alCambiar});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        toggled: claro,
+        label: claro ? 'Modo claro' : 'Modo oscuro',
+        button: true,
+        excludeSemantics: true,
+        child: Tooltip(
+          message: claro ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => alCambiar(!claro),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 64,
+              height: 34,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: claro ? Colores.acentoSuave : Colores.superficie2,
+                borderRadius: BorderRadius.circular(17),
+                border: Border.all(color: Colores.linea2),
+              ),
+              child: Stack(children: [
+                // Icono del modo contrario, apagado, en el lado libre.
+                Align(
+                  alignment: claro ? Alignment.centerLeft : Alignment.centerRight,
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: Icono(claro ? Ic.moon : Ic.sun, tamano: 15, color: Colores.apagado)),
+                ),
+                AnimatedAlign(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  alignment: claro ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(color: Colores.acento, shape: BoxShape.circle),
+                    child: Center(child: Icono(claro ? Ic.sun : Ic.moon, tamano: 15, color: Colores.acentoTinta)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Contador lavanda (registros de auditoría nuevos).
 class _Insignia extends StatelessWidget {
   final int n;
   const _Insignia(this.n);
@@ -400,13 +432,6 @@ class _FijoMenu extends PopupMenuEntry<VoidCallback> {
 class _FijoMenuState extends State<_FijoMenu> {
   @override
   Widget build(BuildContext context) => widget.child;
-}
-
-class _SeparadorMenu extends StatelessWidget {
-  const _SeparadorMenu();
-  @override
-  Widget build(BuildContext context) =>
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: Container(height: 1, color: Colores.linea));
 }
 
 /// Cierra la sesión tras confirmar (antes intenta enviar lo pendiente de este usuario).
@@ -1261,6 +1286,9 @@ class Entrada extends StatefulWidget {
 class _EntradaState extends State<Entrada> {
   final _foco = FocusNode();
 
+  /// Contraseña a la vista (botón del ojo, solo en campos [Entrada.oculto]).
+  var _ver = false;
+
   @override
   void initState() {
     super.initState();
@@ -1291,7 +1319,7 @@ class _EntradaState extends State<Entrada> {
         controller: w.controller,
         focusNode: _foco,
         enabled: w.habilitado,
-        obscureText: w.oculto,
+        obscureText: w.oculto && !_ver,
         keyboardType: w.teclado,
         inputFormatters: w.formateadores,
         maxLength: w.maxLargo,
@@ -1312,7 +1340,21 @@ class _EntradaState extends State<Entrada> {
           fillColor: w.habilitado ? Colores.superficie2 : Colores.superficie,
           prefixIcon: delante,
           prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
-          suffixIcon: w.sufijo,
+          suffixIcon: w.oculto
+              ? Semantics(
+                  button: true,
+                  label: _ver ? 'Ocultar contraseña' : 'Ver contraseña',
+                  excludeSemantics: true,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(Radios.sm),
+                    onTap: () => setState(() => _ver = !_ver),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Icono(_ver ? Ic.eyeOff : Ic.eye, tamano: 19, color: _ver ? Colores.acento : Colores.apagado),
+                    ),
+                  ),
+                )
+              : w.sufijo,
           suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
           contentPadding: EdgeInsets.fromLTRB(delante == null ? 16 : 0, vertical, 16, vertical),
           enabledBorder: w.error ? rojo : null,
@@ -1380,17 +1422,12 @@ class BarraSincronizacion extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = context.watch<EstadoApp>();
     final cola = e.enCola.length;
-    final rechazadas = e.rechazadas.length;
     // Sin conexión y sin nada por enviar no se muestra aviso: se trabaja igual con los datos guardados.
-    if (cola == 0 && rechazadas == 0) return const SizedBox.shrink();
+    if (cola == 0) return const SizedBox.shrink();
     final String texto;
     final Color color;
     final List<Forma> icono;
-    if (rechazadas > 0) {
-      texto = '${plural(rechazadas, 'operación rechazada', 'operaciones rechazadas')} · revisa Avisos';
-      color = Colores.rojo;
-      icono = Ic.alert;
-    } else if (!e.enLinea) {
+    if (!e.enLinea) {
       texto = 'Sin conexión · ${plural(cola, 'operación', 'operaciones')} por enviar';
       color = Colores.ambar;
       icono = Ic.cloudOff;

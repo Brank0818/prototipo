@@ -5,7 +5,10 @@ import 'package:glp_control/datos/almacen.dart';
 import 'package:glp_control/datos/api.dart';
 import 'package:glp_control/datos/estado.dart';
 import 'package:glp_control/datos/servicios.dart';
+import 'package:glp_control/pantallas/clientes.dart';
+import 'package:glp_control/pantallas/formulario_cliente.dart';
 import 'package:glp_control/pantallas/inicio.dart';
+import 'package:glp_control/pantallas/login.dart';
 import 'package:glp_control/tema.dart';
 import 'package:glp_control/widgets/comunes.dart';
 import 'package:glp_dominio/glp_dominio.dart';
@@ -177,28 +180,24 @@ void main() {
     expect(t.takeException(), isNull, reason: 'Deudas del cliente');
     await t.tap(find.byTooltip('Back'));
     await t.pumpAndSettle();
-    // Avisos se abre desde el menú kebab.
-    await t.tap(find.byTooltip('Menú'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Avisos'));
-    await t.pumpAndSettle();
-    expect(t.takeException(), isNull, reason: 'Avisos');
-    await t.tap(find.byTooltip('Back'));
-    await t.pumpAndSettle();
     for (final pestana in ['Resumen', 'Auditoría', 'Ajustes']) {
       await t.tap(find.text(pestana).last);
       await t.pumpAndSettle();
       final error = t.takeException();
       expect(error, isNull, reason: 'Pantalla $pestana: $error');
+      // Solo el detalle del cliente tiene menú kebab.
+      expect(find.byTooltip('Menú'), findsNothing, reason: pestana);
     }
-    await t.scrollUntilVisible(find.text('Modo claro'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Usuarios y sesiones'), findsOneWidget);
-    expect(find.text('Cerrar sesión'), findsNothing); // sin la tarjeta de sesión (está en el menú)
+    expect(find.text('Modo claro'), findsNothing); // el interruptor (sol/luna) está en la barra superior
+    expect(find.textContaining('Los datos se guardan'), findsNothing);
+    await t.scrollUntilVisible(find.text('Cerrar sesión'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Cerrar sesión'), findsOneWidget);
     expect(find.textContaining('por enviar'), findsWidgets);
 
     // Modo claro: se aplica, se guarda y toda la app se redibuja sin errores.
     addTearDown(() => Colores.usar(claro: false));
-    await t.tap(find.byType(Switch));
+    await t.tap(find.byType(InterruptorTema));
     await t.pumpAndSettle();
     expect(Colores.claro, isTrue);
     expect(e.modoClaro, isTrue);
@@ -210,16 +209,107 @@ void main() {
     }
   });
 
-  test('aviso de movimiento: cliente, conceptos, responsable y fecha, sin códigos', () {
-    final fecha = DateTime.utc(2026, 12, 10, 15, 30);
-    final texto = cuerpoNotificacion('movimiento', 'respaldo', {
+  test('notificación de movimiento: el cliente de título, un concepto por fila y el responsable, sin fecha ni códigos', () {
+    final datos = {
       'cliente': 'ROSA QUISPE',
       'detalles': [const Detalle.dinero(deudaDinero, 4500).toJson(), const Detalle.balones(deudaBalon, '10', 2).toJson()],
       'responsable': 'Lucía Paredes',
-      'fecha': fecha.toIso8601String(),
-    });
-    expect(texto.split('\n'), ['ROSA QUISPE', 'Debe efectivo S/ 45.00, Debe balon(es) 2 × 10 kg', 'Lucía Paredes · ${formatoFechaHora(fecha)}']);
+      'fecha': DateTime.utc(2026, 12, 10, 15, 30).toIso8601String(),
+    };
+    expect(tituloNotificacion('movimiento', 'Movimiento registrado', datos), 'ROSA QUISPE');
+    final texto = cuerpoNotificacion('movimiento', 'respaldo', datos);
+    expect(texto.split('\n'), ['Debe efectivo S/ 45.00', 'Debe balon(es) 2 × 10 kg', 'Lucía Paredes']);
     expect(texto, isNot(contains('DE-')));
+    expect(texto, isNot(contains('2026')));
+    expect(tituloNotificacion('rechazo', 'Operación rechazada', null), 'Operación rechazada');
     expect(cuerpoNotificacion('rechazo', 'Texto del servidor', null), 'Texto del servidor');
   });
+
+  testWidgets('atrás desde Resumen, Auditoría o Ajustes vuelve a Clientes', (t) async {
+    await t.pumpWidget(app(await estadoSinConexion(rolAdmin)));
+    for (final pestana in ['Resumen', 'Auditoría', 'Ajustes']) {
+      await t.tap(find.text(pestana).last);
+      await t.pumpAndSettle();
+      expect(find.byType(PantallaClientes).hitTestable(), findsNothing, reason: pestana);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.byType(PantallaClientes).hitTestable(), findsOneWidget, reason: pestana);
+    }
+  });
+
+  testWidgets('el administrador mantiene pulsada una deuda saldada para eliminarla', (t) async {
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    final e = await estadoSinConexion(rolAdmin);
+    await t.runAsync(() => e.registrarMovimiento('c1', [const Detalle.dinero(pagoDinero, 12000)], ''));
+    await t.pumpWidget(app(e));
+    await t.tap(find.text('Clientes sin deuda'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ROSA QUISPE'));
+    await t.pumpAndSettle();
+    await t.longPress(find.text('Saldada'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Eliminar deuda'));
+    await t.pumpAndSettle();
+    expect(find.text('¿Eliminar deuda saldada?'), findsOneWidget);
+    await t.tap(find.text('Eliminar'));
+    await t.pumpAndSettle();
+    // El pago aún no se envió: no se elimina.
+    expect(find.textContaining('sin enviar al servidor'), findsOneWidget);
+  });
+
+  testWidgets('login: logo y título centrados, sin ilustración ni saludo; la contraseña se puede ver con el ojo', (t) async {
+    final almacen = AlmacenMemoria();
+    final e = EstadoApp(
+        almacen: almacen,
+        api: Api('http://servidor', cliente: MockClient((_) => throw const SocketException('sin red'))),
+        credenciales: CredencialesMemoria(),
+        notificador: NotificadorMemoria());
+    await e.cargar(servidorPorDefecto: 'http://servidor');
+    await t.pumpWidget(ChangeNotifierProvider.value(value: e, child: MaterialApp(theme: temaGlp(), home: const PantallaLogin())));
+    expect(find.text('GLP Control'), findsOneWidget);
+    expect(find.text('¡Hola!'), findsNothing);
+    expect(find.text('Control de deudas de dinero y balones'), findsNothing);
+    expect(t.takeException(), isNull);
+
+    TextField clave() => t.widget<TextField>(find.byType(TextField).at(1));
+    expect(clave().obscureText, isTrue);
+    await t.tap(find.bySemanticsLabel('Ver contraseña'));
+    await t.pump();
+    expect(clave().obscureText, isFalse);
+    await t.tap(find.bySemanticsLabel('Ocultar contraseña'));
+    await t.pump();
+    expect(clave().obscureText, isTrue);
+  });
+
+  testWidgets('Ajustes: reporte PDF solo para administradores', (t) async {
+    for (final (rol, ve) in [(rolAdmin, true), (rolTrabajador, false)]) {
+      await t.pumpWidget(app(await estadoSinConexion(rol)));
+      await t.tap(find.text('Ajustes').last);
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.text('Cerrar sesión'), 200, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Descargar reporte de deudas (PDF)'), ve ? findsOneWidget : findsNothing, reason: rol);
+    }
+  });
+
+  testWidgets('búsqueda sin resultados: ofrece agregar el cliente con lo buscado', (t) async {
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
+    await t.enterText(find.byType(TextField).first, 'juan perez');
+    await t.pumpAndSettle();
+    expect(find.text('Sin resultados'), findsOneWidget);
+    await t.tap(find.text('Agregar cliente'));
+    await t.pumpAndSettle();
+    expect(find.text('Nuevo cliente'), findsWidgets);
+    expect(find.widgetWithText(TextField, 'JUAN PEREZ'), findsOneWidget);
+    expect(t.takeException(), isNull);
+
+    // Un número de 8 dígitos llega como DNI.
+    expect(PantallaFormularioCliente.desdeBusqueda('45781236').tipoInicial, 'DNI');
+    expect(PantallaFormularioCliente.desdeBusqueda('20512345678').tipoInicial, 'RUC');
+  });
 }
+

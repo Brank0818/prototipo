@@ -408,6 +408,15 @@ String? comprobarEliminacion(Cliente cliente) {
 /// Para eliminar un cliente hay que escribir su nombre (sin importar mayúsculas ni espacios de más).
 bool nombreConfirmado(Cliente cliente, String escrito) => limpiarDatosCliente(DatosCliente(nombre: escrito)).nombre == cliente.nombre;
 
+/// Solo se eliminan deudas saldadas (con sus movimientos); la deuda activa nunca.
+String? comprobarEliminacionContrato(Cliente cliente, String contratoId) {
+  final k = cliente.contratos.where((k) => k.id == contratoId).firstOrNull;
+  if (k == null) return 'La deuda no existe.';
+  if (k.activo) return 'Solo se pueden eliminar deudas saldadas.';
+  if (k.pendiente || k.movimientos.any((m) => m.pendiente)) return 'La deuda tiene movimientos sin enviar al servidor.';
+  return null;
+}
+
 /// Comprueba si el movimiento puede modificarse con los nuevos conceptos (sin guardar nada).
 ComprobacionEdicion comprobarEdicion(Cliente cliente, String movimientoId, List<Detalle> detalles, String notas) {
   if (!cliente.activo) return const ComprobacionEdicion.error('El cliente está desactivado. Reactívalo para modificar movimientos.');

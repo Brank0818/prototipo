@@ -12,7 +12,21 @@ import 'movimiento.dart';
 /// Registro (con o sin conexión) y edición (solo con conexión) de clientes, como `js/views/client-form.js`.
 class PantallaFormularioCliente extends StatefulWidget {
   final Cliente? cliente;
-  const PantallaFormularioCliente({super.key, this.cliente});
+
+  /// Cliente nuevo desde una búsqueda sin resultados: lo buscado llega como nombre o como documento.
+  final String nombreInicial;
+  final String tipoInicial;
+  final String numeroInicial;
+  const PantallaFormularioCliente({super.key, this.cliente, this.nombreInicial = '', this.tipoInicial = '', this.numeroInicial = ''});
+
+  /// Formulario de un cliente nuevo con lo que se buscó: 8 dígitos → DNI, 11 dígitos → RUC, si no, el nombre.
+  factory PantallaFormularioCliente.desdeBusqueda(String consulta, {Key? key}) {
+    final q = consulta.trim();
+    final digitos = q.replaceAll(RegExp(r'\s+'), '');
+    if (RegExp(r'^\d{8}$').hasMatch(digitos)) return PantallaFormularioCliente(key: key, tipoInicial: 'DNI', numeroInicial: digitos);
+    if (RegExp(r'^\d{11}$').hasMatch(digitos)) return PantallaFormularioCliente(key: key, tipoInicial: 'RUC', numeroInicial: digitos);
+    return PantallaFormularioCliente(key: key, nombreInicial: q.toUpperCase());
+  }
   @override
   State<PantallaFormularioCliente> createState() => _PantallaFormularioClienteState();
 }
@@ -23,11 +37,11 @@ class _Mayusculas extends TextInputFormatter {
 }
 
 class _PantallaFormularioClienteState extends State<PantallaFormularioCliente> {
-  late final _nombre = TextEditingController(text: widget.cliente?.nombre);
-  late final _numero = TextEditingController(text: widget.cliente?.numDoc);
+  late final _nombre = TextEditingController(text: widget.cliente?.nombre ?? widget.nombreInicial);
+  late final _numero = TextEditingController(text: widget.cliente?.numDoc ?? widget.numeroInicial);
   late final _telefono = TextEditingController(text: widget.cliente?.telefono);
   late final _direccion = TextEditingController(text: widget.cliente?.direccion);
-  late String _tipo = widget.cliente?.tipoDoc ?? '';
+  late String _tipo = widget.cliente?.tipoDoc ?? widget.tipoInicial;
   var _errores = <String, String>{};
   var _guardando = false;
 

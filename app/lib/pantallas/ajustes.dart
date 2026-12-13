@@ -1,3 +1,5 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:glp_dominio/glp_dominio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -5,9 +7,11 @@ import 'package:provider/provider.dart';
 import '../datos/estado.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import '../datos/reporte.dart';
 import 'usuarios.dart';
 
-/// Ajustes, con la estructura de `js/views/settings.js`: usuario, sincronización, cuenta y sesión.
+/// Ajustes, con la estructura de `js/views/settings.js`: usuario, sincronización y cuenta; el tema en la barra
+/// superior y «Cerrar sesión» al final, suelto.
 class PantallaAjustes extends StatelessWidget {
   const PantallaAjustes({super.key});
 
@@ -22,6 +26,13 @@ class PantallaAjustes extends StatelessWidget {
       titulo: 'Ajustes',
       espacioNav: true,
       estrecho: true,
+      accion: InterruptorTema(
+        claro: e.modoClaro,
+        alCambiar: (v) {
+          aplicarModo(claro: v);
+          e.cambiarModoClaro(v);
+        },
+      ),
       hijos: [
         // `.user-card`
         Tarjeta(
@@ -43,9 +54,6 @@ class PantallaAjustes extends StatelessWidget {
         Tarjeta(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Seccion('Sincronización'),
-            NotaApagada(e.enLinea
-                ? 'Los datos se guardan en el servidor y en este celular. Lo registrado sin conexión se envía solo al recuperar la señal.'
-                : 'Sin conexión: trabajas con los datos guardados en este celular. ${e.errorSincronizacion ?? ''}'.trim()),
             FilasEstadistica([
               ('Estado', e.enLinea ? 'Conectado' : 'Sin conexión'),
               ('Operaciones por enviar', '${e.enCola.length}'),
@@ -75,23 +83,15 @@ class PantallaAjustes extends StatelessWidget {
             ],
           ]),
         ),
-        Tarjeta(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Seccion('Apariencia'),
-            Row(children: [
-              Icono(Ic.sun, tamano: 18, color: Colores.texto2),
-              const SizedBox(width: 12),
-              const Expanded(child: Text('Modo claro', style: TextStyle(fontSize: 14.5))),
-              Switch(
-                value: e.modoClaro,
-                onChanged: (v) {
-                  aplicarModo(claro: v);
-                  e.cambiarModoClaro(v);
-                },
-              ),
+        if (u.esAdmin)
+          Tarjeta(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Seccion('Reportes'),
+              const _BotonReporte(),
             ]),
-          ]),
-        ),
+          ),
+        const SizedBox(height: 6),
+        Boton('Cerrar sesión', icono: Ic.logout, bloque: true, alto: 54, alPulsar: () => cerrarSesion(context)),
       ],
     );
   }
@@ -148,4 +148,48 @@ class _DialogoClaveState extends State<_DialogoClave> {
           Boton('Guardar', cargando: _guardando, alPulsar: _guardar),
         ],
       );
+}
+
+/// Reporte PDF de clientes con deuda (solo administradores): sincroniza, lo genera y pide dónde guardarlo.
+class _BotonReporte extends StatefulWidget {
+  const _BotonReporte();
+  @override
+  State<_BotonReporte> createState() => _BotonReporteState();
+}
+
+class _BotonReporteState extends State<_BotonReporte> {
+  var _generando = false;
+
+  Future<void> _descargar() async {
+    final e = context.read<EstadoApp>();
+    setState(() => _generando = true);
+    try {
+      // Los datos más recientes del servidor (sin conexión se usa la última copia y el PDF lo indica).
+      await e.sincronizar();
+      final fuentes = FuentesReporte.desdeBytes(
+        await rootBundle.load('fonts/Outfit-400.ttf'),
+        await rootBundle.load('fonts/Outfit-500.ttf'),
+        await rootBundle.load('fonts/Outfit-600.ttf'),
+      );
+      final fecha = DateTime.now();
+      final bytes = await generarReportePdf(
+        reporteDeudas(e.clientes),
+        fuentes: fuentes,
+        fecha: fecha,
+        generadoPor: e.usuario?.nombre ?? '',
+        sincronizado: e.ultimaSincronizacion,
+        sinEnviar: e.enCola.length,
+      );
+      final destino = await FilePicker.saveFile(fileName: nombreReporte(fecha), bytes: bytes, mimeType: 'application/pdf', dialogTitle: 'Guardar reporte');
+      if (destino != null && mounted) avisar(context, 'Reporte guardado');
+    } catch (error) {
+      if (mounted) await alerta(context, titulo: 'No se pudo generar el reporte', mensaje: '$error');
+    } finally {
+      if (mounted) setState(() => _generando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Boton.secundario('Descargar reporte de deudas (PDF)', icono: Ic.download, bloque: true, cargando: _generando, alPulsar: _descargar);
 }

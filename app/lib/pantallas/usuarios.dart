@@ -125,6 +125,31 @@ class _FormularioUsuarioState extends State<_FormularioUsuario> {
 
   bool get _nuevo => widget.usuario == null;
 
+  /// Solo un usuario ya guardado como inactivo (y que no sea uno mismo) se puede eliminar.
+  bool get _eliminable => !_nuevo && widget.usuario!['activo'] == false && widget.usuario!['id'] != context.read<EstadoApp>().usuario?.id;
+
+  Future<void> _eliminar() async {
+    final u = widget.usuario!;
+    final ok = await confirmar(context,
+        titulo: '¿Eliminar usuario?',
+        mensaje: 'Se eliminará @${u['usuario']} (${u['nombre']}) y ya no podrá entrar. Sus movimientos y la auditoría conservan su nombre. '
+            'No se puede deshacer y requiere conexión.',
+        aceptar: 'Eliminar',
+        icono: Ic.trash);
+    if (!ok || !mounted) return;
+    setState(() => _guardando = true);
+    try {
+      await context.read<EstadoApp>().enLineaObligatorio((api) => api.delete('/usuarios/${u['id']}'));
+      if (!mounted) return;
+      Navigator.pop(context, true);
+      avisar(context, 'Usuario eliminado');
+    } on Fallo catch (f) {
+      if (mounted) setState(() => _errores = {'general': f.mensaje});
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
+
   Future<void> _guardar({bool cerrarSesiones = false}) async {
     final e = context.read<EstadoApp>();
     setState(() {
@@ -184,7 +209,7 @@ class _FormularioUsuarioState extends State<_FormularioUsuario> {
                 alCambiar: (v) => setState(() => _rol = v),
               ),
               const SizedBox(height: 8),
-              Text(_rol == rolAdmin ? 'Ve la auditoría, gestiona usuarios y revisa operaciones rechazadas.' : 'Registra clientes y movimientos; no ve la auditoría.',
+              Text(_rol == rolAdmin ? 'Ve toda la auditoría y gestiona usuarios.' : 'Registra clientes y movimientos; ve la auditoría de movimientos y deudas.',
                   style: TextStyle(color: Colores.texto2, fontSize: 12.5)),
             ]),
           ),
@@ -211,6 +236,10 @@ class _FormularioUsuarioState extends State<_FormularioUsuario> {
           if (!_nuevo) ...[
             const SizedBox(height: 4),
             Boton.secundario('Cerrar todas sus sesiones', icono: Ic.logout, bloque: true, alPulsar: _guardando ? null : () => _guardar(cerrarSesiones: true)),
+          ],
+          if (_eliminable) ...[
+            const SizedBox(height: 10),
+            Boton.secundario('Eliminar usuario', icono: Ic.trash, bloque: true, alPulsar: _guardando ? null : _eliminar),
           ],
         ]),
         acciones: [
