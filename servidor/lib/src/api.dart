@@ -45,6 +45,11 @@ class Api {
       await sesiones.cerrar(req.actor);
       return json({'ok': true});
     });
+    // Token de Firebase Cloud Messaging del celular de esta sesión.
+    r.post('/auth/push', (Request req) async {
+      await sesiones.registrarPush(req.actor, texto(await leerJson(req), 'token'));
+      return json({'ok': true});
+    });
     r.get('/auth/yo', (Request req) => json({'usuario': req.actor.perfil.toJson()}));
     r.post('/auth/clave', (Request req) async {
       final j = await leerJson(req);
@@ -62,6 +67,7 @@ class Api {
         'hay_mas': c.hayMas,
         'hora_servidor': DateTime.now().toUtc().toIso8601String(),
         'clientes': [for (final x in c.clientes) x.toJson()],
+        'eliminados': c.eliminados,
       });
     });
     r.post('/sync/operaciones', (Request req) async {
@@ -89,6 +95,14 @@ class Api {
       final c = await clientes.cambiarEstado(req.actor, id, texto(await leerJson(req), 'estado'));
       return json({'cliente': c.toJson()});
     });
+    r.delete('/clientes/<id>', (Request req, String id) async {
+      await clientes.eliminarCliente(req.actor, id, texto(await leerJson(req), 'nombre'));
+      return json({'ok': true});
+    });
+    r.delete('/clientes/<id>/contratos/<kid>', (Request req, String id, String kid) async {
+      final c = await clientes.eliminarContrato(req.actor, id, kid);
+      return json({'cliente': c.toJson()});
+    });
     r.put('/clientes/<id>/movimientos/<mid>', (Request req, String id, String mid) async {
       final j = await leerJson(req);
       final detalles = detallesDesdeJson(j['detalles']);
@@ -97,20 +111,20 @@ class Api {
       return json({'cliente': r.cliente.toJson(), 'reabierta': r.reabierta, 'saldada': r.saldada});
     });
 
-    /* ---------- Auditoría (solo administradores) ---------- */
+    /* ---------- Auditoría (administradores: todo; trabajadores: movimientos y deudas) ---------- */
     r.get('/auditoria', (Request req) async {
-      req.actor.exigirAdmin();
       final q = req.url.queryParameters;
       final tipo = q['tipo'] ?? '';
       final busqueda = (q['q'] ?? '').trim();
       final antes = int.tryParse(q['antes'] ?? '');
       final limite = (int.tryParse(q['limite'] ?? '') ?? 60).clamp(1, 200);
       final filas = await bd.pool.execute(
-        Sql.named('select id, fecha, tipo, accion, descripcion, usuario_nombre, usuario, cliente_id from auditoria '
+        Sql.named('select id, fecha, tipo, accion, descripcion, usuario_nombre, usuario, cliente_id, datos from auditoria '
             "where (@tipo = '' or tipo = @tipo) and (@antes:int8 is null or id < @antes:int8) "
+            "and (@admin:boolean or tipo in ('movimiento', 'contrato')) "
             "and (@q = '' or (accion || ' ' || descripcion || ' ' || usuario_nombre) ilike '%' || @q || '%') "
             'order by id desc limit @l:int4'),
-        parameters: {'tipo': tipo, 'antes': antes, 'q': busqueda.replaceAll(RegExp(r'[%_\\]'), ''), 'l': limite + 1},
+        parameters: {'admin': req.actor.esAdmin, 'tipo': tipo, 'antes': antes, 'q': busqueda.replaceAll(RegExp(r'[%_\\]'), ''), 'l': limite + 1},
       );
       final lista = [
         for (final r in filas.take(limite))
@@ -120,6 +134,20 @@ class Api {
           }(),
       ];
       return json({'registros': lista, 'hay_mas': filas.length > limite});
+    });
+
+    // Contador de la pestaña Auditoría: registros visibles de otros usuarios posteriores a [desde].
+    r.get('/auditoria/nuevos', (Request req) async {
+      final desde = int.tryParse(req.url.queryParameters['desde'] ?? '');
+      final f = (await bd.pool.execute(
+        Sql.named('select count(*) filter (where @d:int8 is not null and id > @d:int8 and usuario_id is distinct from @u:uuid) as nuevos, '
+            'coalesce(max(id), 0) as ultimo from auditoria '
+            "where (@admin:boolean or tipo in ('movimiento', 'contrato'))"),
+        parameters: {'d': desde, 'u': req.actor.id, 'admin': req.actor.esAdmin},
+      ))
+          .first
+          .toColumnMap();
+      return json({'nuevos': f['nuevos'], 'ultimo': f['ultimo']});
     });
 
     /* ---------- Operaciones rechazadas al sincronizar ---------- */
@@ -191,6 +219,11 @@ class Api {
     r.put('/usuarios/<id>', (Request req, String id) async {
       if (!esUuid(id)) throw const ErrorApi.noEncontrado('El usuario no existe.');
       await usuarios.actualizar(req.actor, id, await leerJson(req));
+      return json({'ok': true});
+    });
+    r.delete('/usuarios/<id>', (Request req, String id) async {
+      if (!esUuid(id)) throw const ErrorApi.noEncontrado('El usuario no existe.');
+      await usuarios.eliminar(req.actor, id);
       return json({'ok': true});
     });
 

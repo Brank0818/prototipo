@@ -7,7 +7,7 @@ COPY servidor/pubspec.* servidor/
 WORKDIR /src/servidor
 RUN dart pub get
 COPY servidor/ .
-RUN dart pub get --offline && dart compile exe bin/servidor.dart -o /out/servidor && dart compile exe bin/sembrar.dart -o /out/sembrar
+RUN mkdir -p /out && dart pub get --offline && dart compile exe bin/servidor.dart -o /out/servidor && dart compile exe bin/sembrar.dart -o /out/sembrar
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*

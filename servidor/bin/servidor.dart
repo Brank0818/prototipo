@@ -38,12 +38,31 @@ Future<void> main() async {
   unawaited(revisar());
   Timer.periodic(const Duration(hours: 1), (_) => revisar());
 
+  // Push con Firebase Cloud Messaging (opcional): sin credenciales, los celulares reciben las notificaciones al sincronizar.
+  RepartidorPush? push;
+  final credenciales = config.fcmCredenciales;
+  if (credenciales == null) {
+    print('Push desactivado: define FCM_CREDENCIALES con la ruta del JSON de la cuenta de servicio de Firebase.');
+  } else if (!File(credenciales).existsSync()) {
+    print('Push desactivado: no existe $credenciales.');
+  } else {
+    try {
+      final envio = await EnvioFcm.desdeArchivo(credenciales);
+      push = RepartidorPush(bd, envio);
+      await push.iniciar(config.urlBaseDatos);
+      print('Push con FCM activo (proyecto ${envio.proyecto}).');
+    } catch (e) {
+      print('Push desactivado: no se pudo usar $credenciales: $e');
+    }
+  }
+
   final handler = const Pipeline().addMiddleware(logRequests()).addHandler(api.handler);
   final server = await io.serve(handler, InternetAddress.anyIPv4, config.puerto);
   print('GLP Control escuchando en el puerto ${server.port}');
 
   ProcessSignal.sigterm.watch().listen((_) async {
     await server.close();
+    await push?.detener();
     await bd.cerrar();
     exit(0);
   });

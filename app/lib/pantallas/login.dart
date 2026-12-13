@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../datos/estado.dart';
 import '../tema.dart';
+import '../widgets/comunes.dart';
 
+/// Inicio de sesión: logo y título centrados, y el formulario en el centro de la pantalla.
 class PantallaLogin extends StatefulWidget {
   const PantallaLogin({super.key});
   @override
@@ -15,7 +17,6 @@ class _PantallaLoginState extends State<PantallaLogin> {
   final _clave = TextEditingController();
   late final TextEditingController _servidor;
   var _verServidor = false;
-  var _ocultar = true;
   var _cargando = false;
   String? _error;
 
@@ -43,97 +44,165 @@ class _PantallaLoginState extends State<PantallaLogin> {
     }
   }
 
+  void _escribiendo(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final e = context.watch<EstadoApp>();
+    final relleno = MediaQuery.paddingOf(context);
+    final host = Uri.tryParse(e.servidor)?.host;
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: AutofillGroup(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(gradient: Colores.heroe, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colores.linea2)),
-                    child: const Icon(Icons.propane_tank_outlined, color: Colores.acento, size: 32),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text('GLP Control', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w300)),
-                  const SizedBox(height: 4),
-                  const Text('Deudas de dinero y balones de tus clientes', style: TextStyle(color: Colores.texto2)),
-                  const SizedBox(height: 28),
-                  if (e.sesionExpirada) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: Colores.acentoSuave, borderRadius: BorderRadius.circular(13)),
-                      child: const Text('Tu sesión terminó. Vuelve a entrar: lo registrado sin conexión sigue guardado en este celular.',
-                          style: TextStyle(color: Colores.acento)),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  TextField(
-                    controller: _usuario,
-                    decoration: const InputDecoration(labelText: 'Usuario', prefixIcon: Icon(Icons.person_outline)),
-                    autofillHints: const [AutofillHints.username],
-                    autocorrect: false,
-                    textInputAction: TextInputAction.next,
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _clave,
-                    obscureText: _ocultar,
-                    decoration: InputDecoration(
-                      labelText: 'Contraseña',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: Icon(_ocultar ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                        onPressed: () => setState(() => _ocultar = !_ocultar),
-                      ),
-                    ),
-                    autofillHints: const [AutofillHints.password],
-                    onSubmitted: (_) => _entrar(),
-                  ),
-                  if (_verServidor) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _servidor,
-                      keyboardType: TextInputType.url,
-                      autocorrect: false,
-                      decoration: const InputDecoration(labelText: 'Servidor', hintText: 'https://glp.tuempresa.pe', prefixIcon: Icon(Icons.dns_outlined)),
-                    ),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 14),
-                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Icon(Icons.error_outline, color: Colores.rojo, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(_error!, style: const TextStyle(color: Colores.rojo))),
-                    ]),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _cargando ? null : _entrar,
-                    child: _cargando
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colores.acentoTinta))
-                        : const Text('Iniciar sesión'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: () => setState(() => _verServidor = !_verServidor),
-                    icon: const Icon(Icons.dns_outlined, size: 18),
-                    label: Text(_verServidor ? 'Ocultar servidor' : 'Servidor: ${e.servidor}', overflow: TextOverflow.ellipsis),
-                  ),
-                ]),
+      backgroundColor: Colores.fondo,
+      body: LayoutBuilder(
+        builder: (context, k) => Stack(children: [
+          // `.login-rings`: resplandor violeta de fondo.
+          Positioned(
+            top: k.maxHeight * 0.08,
+            left: (k.maxWidth - 760) / 2,
+            child: IgnorePointer(
+              child: SizedBox(
+                width: 760,
+                height: 520,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(gradient: brilloRadial(const Color(0x476E56E6), cx: 0.5, cy: 0.5, rx: 0.5, ry: 0.5, fin: 1)),
+                ),
               ),
             ),
           ),
-        ),
+          Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(16, 28 + relleno.top, 16, 28 + relleno.bottom),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 368),
+                child: AutofillGroup(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const _Marca(),
+                    const SizedBox(height: 28),
+                    if (e.sesionExpirada)
+                      AlertaFormulario('Tu sesión terminó. Vuelve a entrar: lo registrado sin conexión sigue guardado en este celular.',
+                          color: Colores.acento, fondo: Colores.acentoSuave, icono: Ic.info),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+                      decoration: BoxDecoration(color: Colores.superficie, borderRadius: BorderRadius.circular(Radios.xl), border: Border.all(color: Colores.linea)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Campo(
+                          etiqueta: 'Usuario',
+                          child: Entrada(
+                            controller: _usuario,
+                            icono: Ic.user,
+                            autocompletar: const [AutofillHints.username],
+                            autocorregir: false,
+                            accion: TextInputAction.next,
+                            alCambiar: _escribiendo,
+                          ),
+                        ),
+                        Campo(
+                          etiqueta: 'Contraseña',
+                          child: Entrada(
+                            controller: _clave,
+                            icono: Ic.lock,
+                            oculto: true,
+                            error: _error != null && !_verServidor,
+                            autocompletar: const [AutofillHints.password],
+                            alCambiar: _escribiendo,
+                            alEnviar: (_) => _entrar(),
+                          ),
+                        ),
+                        if (_verServidor)
+                          Campo(
+                            etiqueta: 'Servidor',
+                            child: Entrada(
+                              controller: _servidor,
+                              icono: Ic.server,
+                              pista: 'https://glp.tuempresa.pe',
+                              teclado: TextInputType.url,
+                              autocorregir: false,
+                              alCambiar: _escribiendo,
+                            ),
+                          ),
+                        if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: ErrorCampo(_error!)),
+                        // `.login-foot`: servidor a la izquierda (en la web, el usuario de prueba) y botón Ingresar.
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(children: [
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => setState(() => _verServidor = !_verServidor),
+                                child: Text.rich(
+                                  TextSpan(children: [
+                                    TextSpan(text: _verServidor ? 'Ocultar servidor\n' : 'Servidor\n'),
+                                    TextSpan(text: host == null || host.isEmpty ? e.servidor : host, style: TextStyle(color: Colores.texto, fontWeight: FontWeight.w500)),
+                                  ]),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, height: 1.5, color: Colores.apagado),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            _BotonFlecha(cargando: _cargando, alPulsar: _entrar),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ]),
       ),
     );
   }
+}
+
+/// Logo (cuadro lavanda con el balón) y el nombre de la app, centrados.
+class _Marca extends StatelessWidget {
+  const _Marca();
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(color: Colores.acento, borderRadius: BorderRadius.circular(18)),
+          child: Center(child: Icono(Ic.cylinder, tamano: 34, grosor: 1.9, color: Colores.acentoTinta)),
+        ),
+        const SizedBox(height: 16),
+        const Text('GLP Control',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w400, height: 1.15, letterSpacing: -0.34)),
+      ]);
+}
+
+/// `.arrow-btn`: «Ingresar →».
+class _BotonFlecha extends StatelessWidget {
+  final bool cargando;
+  final VoidCallback alPulsar;
+  const _BotonFlecha({required this.cargando, required this.alPulsar});
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colores.acento,
+        borderRadius: BorderRadius.circular(Radios.sm),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radios.sm),
+          onTap: cargando ? null : alPulsar,
+          child: SizedBox(
+            height: 46,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('Ingresar', style: TextStyle(fontWeight: FontWeight.w500, color: Colores.acentoTinta)),
+                const SizedBox(width: 8),
+                if (cargando)
+                  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colores.acentoTinta))
+                else
+                  Icono(Ic.arrowRight, tamano: 18, grosor: 2, color: Colores.acentoTinta),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

@@ -2,13 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../datos/estado.dart';
+import '../tema.dart';
+import '../widgets/comunes.dart';
 import 'ajustes.dart';
 import 'auditoria.dart';
-import 'avisos.dart';
 import 'clientes.dart';
 import 'resumen.dart';
 
-/// Navegación principal. Los trabajadores no ven la pestaña de auditoría.
+/// Navegación principal: las pestañas con la barra inferior flotante del prototipo.
+/// «Atrás» desde Resumen, Auditoría o Ajustes vuelve a Clientes en vez de salir de la app.
 class PantallaInicio extends StatefulWidget {
   const PantallaInicio({super.key});
   @override
@@ -16,34 +18,62 @@ class PantallaInicio extends StatefulWidget {
 }
 
 class _PantallaInicioState extends State<PantallaInicio> {
-  var _indice = 0;
+  final _pestana = ValueNotifier('clientes');
+
+  @override
+  void initState() {
+    super.initState();
+    Navegacion.registrar(_pestana);
+    _pestana.addListener(_alCambiarPestana);
+  }
+
+  /// Abrir Auditoría pone su contador a cero (y lo mantiene así mientras esté a la vista).
+  void _alCambiarPestana() => context.read<EstadoApp>().abrirAuditoria(_pestana.value == 'auditoria');
+
+  @override
+  void dispose() {
+    _pestana.removeListener(_alCambiarPestana);
+    Navegacion.olvidar(_pestana);
+    _pestana.dispose();
+    super.dispose();
+  }
+
+  static Widget _pantalla(String id) => switch (id) {
+        'resumen' => const PantallaResumen(),
+        'auditoria' => const PantallaAuditoria(),
+        'ajustes' => const PantallaAjustes(),
+        _ => const PantallaClientes(),
+      };
 
   @override
   Widget build(BuildContext context) {
-    final e = context.watch<EstadoApp>();
-    final pestanas = <(NavigationDestination, Widget)>[
-      (const NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Clientes'), const PantallaClientes()),
-      (const NavigationDestination(icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights), label: 'Resumen'), const PantallaResumen()),
-      (
-        NavigationDestination(
-          icon: Badge(isLabelVisible: e.noLeidas + e.rechazadas.length > 0, label: Text('${e.noLeidas + e.rechazadas.length}'), child: const Icon(Icons.notifications_outlined)),
-          selectedIcon: const Icon(Icons.notifications),
-          label: 'Avisos',
-        ),
-        const PantallaAvisos()
-      ),
-      if (e.esAdmin)
-        (const NavigationDestination(icon: Icon(Icons.fact_check_outlined), selectedIcon: Icon(Icons.fact_check), label: 'Auditoría'), const PantallaAuditoria()),
-      (const NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Ajustes'), const PantallaAjustes()),
-    ];
-    final indice = _indice.clamp(0, pestanas.length - 1);
-    return Scaffold(
-      body: IndexedStack(index: indice, children: [for (final p in pestanas) p.$2]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: indice,
-        onDestinationSelected: (i) => setState(() => _indice = i),
-        destinations: [for (final p in pestanas) p.$1],
-      ),
+    final admin = context.select<EstadoApp, bool>((e) => e.esAdmin);
+    final ids = [for (final p in pestanasDe(admin: admin)) p.$1];
+    return ValueListenableBuilder(
+      valueListenable: _pestana,
+      builder: (context, actual, _) {
+        final activa = ids.contains(actual) ? actual : ids.first;
+        return PopScope(
+          canPop: activa == ids.first,
+          onPopInvokedWithResult: (hecho, _) {
+            if (!hecho) _pestana.value = ids.first;
+          },
+          child: Scaffold(
+            backgroundColor: Colores.fondo,
+            body: Stack(children: [
+              IndexedStack(index: ids.indexOf(activa), children: [for (final id in ids) _pantalla(id)]),
+              NavegacionInferior(
+                activa: activa,
+                alElegir: (id) {
+                  // Las pestañas siguen montadas: sin esto el buscador conservaría el foco (y el teclado).
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  _pestana.value = id;
+                },
+              ),
+            ]),
+          ),
+        );
+      },
     );
   }
 }

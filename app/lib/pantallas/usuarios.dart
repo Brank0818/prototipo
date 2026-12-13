@@ -26,22 +26,18 @@ class _PantallaUsuariosState extends State<PantallaUsuarios> {
   Future<void> _cargar() async {
     try {
       final r = await context.read<EstadoApp>().enLineaObligatorio((api) => api.get('/usuarios'));
+      if (!mounted) return;
       setState(() {
         _usuarios = [for (final u in r['usuarios'] as List) (u as Map).cast<String, dynamic>()];
         _error = null;
       });
     } on Fallo catch (f) {
-      setState(() => _error = f.mensaje);
+      if (mounted) setState(() => _error = f.mensaje);
     }
   }
 
   Future<void> _editar([Map<String, dynamic>? u]) async {
-    final cambio = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _FormularioUsuario(usuario: u),
-    );
+    final cambio = await mostrarDialogo<bool>(context, (_) => _FormularioUsuario(usuario: u));
     if (cambio == true) await _cargar();
   }
 
@@ -49,39 +45,63 @@ class _PantallaUsuariosState extends State<PantallaUsuarios> {
   Widget build(BuildContext context) {
     final yo = context.watch<EstadoApp>().usuario;
     final lista = _usuarios;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Usuarios')),
-      floatingActionButton: FloatingActionButton.extended(onPressed: () => _editar(), icon: const Icon(Icons.person_add_alt), label: const Text('Nuevo usuario')),
-      body: RefreshIndicator(
-        onRefresh: _cargar,
-        child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 96), children: [
-          if (_error != null)
-            EstadoVacio(icono: Icons.cloud_off_outlined, titulo: 'No se pudo cargar', mensaje: _error!, accion: OutlinedButton(onPressed: _cargar, child: const Text('Reintentar')))
-          else if (lista == null)
-            const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
-          else
-            for (final u in lista)
-              Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  onTap: () => _editar(u),
-                  leading: CircleAvatar(
-                    backgroundColor: u['activo'] == true ? Colores.acentoSuave : Colores.superficie3,
-                    child: Icon(u['rol'] == rolAdmin ? Icons.admin_panel_settings_outlined : Icons.person_outline,
-                        color: u['activo'] == true ? Colores.acento : Colores.apagado),
-                  ),
-                  title: Text('${u['nombre']}${u['id'] == yo?.id ? ' (tú)' : ''}'),
-                  subtitle: Text(
-                    '@${u['usuario']} · ${u['rol'] == rolAdmin ? 'Administrador' : 'Trabajador'}\n'
-                    '${plural(u['sesiones_abiertas'] as int, 'sesión abierta', 'sesiones abiertas')}'
-                    '${u['ultimo_uso'] == null ? '' : ' · último uso ${formatoFechaHora(DateTime.parse(u['ultimo_uso'] as String))}'}',
-                    style: const TextStyle(color: Colores.texto2),
-                  ),
-                  isThreeLine: true,
-                  trailing: u['activo'] == true ? null : const Etiqueta('Inactivo'),
-                ),
+    return Pantalla(
+      titulo: 'Usuarios',
+      atras: true,
+      estrecho: true,
+      alRefrescar: _cargar,
+      fab: BotonFlotante(tooltip: 'Nuevo usuario', alPulsar: () => _editar()),
+      hijos: [
+        if (_error != null)
+          EstadoVacio(icono: Ic.cloudOff, titulo: 'No se pudo cargar', mensaje: _error!, accion: Boton.secundario('Reintentar', icono: Ic.refresh, alPulsar: _cargar))
+        else if (lista == null)
+          const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+        else ...[
+          Seccion('Usuarios', extra: Contador(lista.length)),
+          for (final u in lista) _FilaUsuario(u, esYo: u['id'] == yo?.id, alPulsar: () => _editar(u)),
+        ],
+      ],
+    );
+  }
+}
+
+class _FilaUsuario extends StatelessWidget {
+  final Map<String, dynamic> u;
+  final bool esYo;
+  final VoidCallback alPulsar;
+  const _FilaUsuario(this.u, {required this.esYo, required this.alPulsar});
+
+  @override
+  Widget build(BuildContext context) {
+    final activo = u['activo'] == true;
+    final admin = u['rol'] == rolAdmin;
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.lg), side: BorderSide(color: Colores.linea));
+    final ultimo = u['ultimo_uso'] == null ? '' : ' · último uso ${formatoFechaHora(DateTime.parse(u['ultimo_uso'] as String))}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colores.superficie,
+        shape: forma,
+        child: InkWell(
+          customBorder: forma,
+          onTap: alPulsar,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              AvatarUsuario(icono: admin ? Ic.shield : Ic.user, color: activo ? Colores.acento : Colores.apagado),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${u['nombre']}${esYo ? ' (tú)' : ''}', style: TextStyle(fontSize: 15, color: activo ? Colores.texto : Colores.apagado)),
+                  Text('@${u['usuario']} · ${admin ? 'Administrador' : 'Trabajador'}', style: TextStyle(fontSize: 12.5, color: Colores.texto2)),
+                  Text('${plural(u['sesiones_abiertas'] as int, 'sesión abierta', 'sesiones abiertas')}$ultimo',
+                      style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
+                ]),
               ),
-        ]),
+              if (!activo) ...[SizedBox(width: 8), const Etiqueta.apagada('Inactivo')],
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -104,6 +124,31 @@ class _FormularioUsuarioState extends State<_FormularioUsuario> {
   var _guardando = false;
 
   bool get _nuevo => widget.usuario == null;
+
+  /// Solo un usuario ya guardado como inactivo (y que no sea uno mismo) se puede eliminar.
+  bool get _eliminable => !_nuevo && widget.usuario!['activo'] == false && widget.usuario!['id'] != context.read<EstadoApp>().usuario?.id;
+
+  Future<void> _eliminar() async {
+    final u = widget.usuario!;
+    final ok = await confirmar(context,
+        titulo: '¿Eliminar usuario?',
+        mensaje: 'Se eliminará @${u['usuario']} (${u['nombre']}) y ya no podrá entrar. Sus movimientos y la auditoría conservan su nombre. '
+            'No se puede deshacer y requiere conexión.',
+        aceptar: 'Eliminar',
+        icono: Ic.trash);
+    if (!ok || !mounted) return;
+    setState(() => _guardando = true);
+    try {
+      await context.read<EstadoApp>().enLineaObligatorio((api) => api.delete('/usuarios/${u['id']}'));
+      if (!mounted) return;
+      Navigator.pop(context, true);
+      avisar(context, 'Usuario eliminado');
+    } on Fallo catch (f) {
+      if (mounted) setState(() => _errores = {'general': f.mensaje});
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
 
   Future<void> _guardar({bool cerrarSesiones = false}) async {
     final e = context.read<EstadoApp>();
@@ -134,60 +179,115 @@ class _FormularioUsuarioState extends State<_FormularioUsuario> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(_nuevo ? 'Nuevo usuario' : 'Editar usuario', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _usuario,
-            enabled: _nuevo,
-            autocorrect: false,
-            decoration: InputDecoration(labelText: 'Usuario', helperText: _nuevo ? 'Minúsculas, números, punto o guion' : null, errorText: _errores['usuario']),
+  Widget build(BuildContext context) => Modal(
+        icono: _nuevo ? Ic.plus : Ic.user,
+        titulo: _nuevo ? 'Nuevo usuario' : 'Editar usuario',
+        cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Campo(
+            etiqueta: 'Usuario',
+            error: _errores['usuario'],
+            child: Entrada(
+              controller: _usuario,
+              icono: Ic.user,
+              habilitado: _nuevo,
+              autocorregir: false,
+              pista: 'Minúsculas, números, punto o guion',
+              error: _errores['usuario'] != null,
+            ),
           ),
-          const SizedBox(height: 12),
-          TextField(controller: _nombre, decoration: InputDecoration(labelText: 'Nombre completo', errorText: _errores['nombre'])),
-          const SizedBox(height: 12),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: rolTrabajador, label: Text('Trabajador'), icon: Icon(Icons.person_outline)),
-              ButtonSegment(value: rolAdmin, label: Text('Administrador'), icon: Icon(Icons.admin_panel_settings_outlined)),
-            ],
-            selected: {_rol},
-            onSelectionChanged: (s) => setState(() => _rol = s.first),
+          Campo(
+            etiqueta: 'Nombre completo',
+            error: _errores['nombre'],
+            child: Entrada(controller: _nombre, error: _errores['nombre'] != null),
           ),
-          const SizedBox(height: 4),
-          Text(_rol == rolAdmin ? 'Ve la auditoría, gestiona usuarios y revisa operaciones rechazadas.' : 'Registra clientes y movimientos; no ve la auditoría.',
-              style: const TextStyle(color: Colores.texto2, fontSize: 12)),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _clave,
-            obscureText: true,
-            decoration: InputDecoration(labelText: _nuevo ? 'Contraseña' : 'Nueva contraseña (opcional)', errorText: _errores['clave']),
+          Campo(
+            etiqueta: 'Rol',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _Selector(
+                opciones: const [(rolTrabajador, 'Trabajador', Ic.user), (rolAdmin, 'Administrador', Ic.shield)],
+                valor: _rol,
+                alCambiar: (v) => setState(() => _rol = v),
+              ),
+              const SizedBox(height: 8),
+              Text(_rol == rolAdmin ? 'Ve toda la auditoría y gestiona usuarios.' : 'Registra clientes y movimientos; ve la auditoría de movimientos y deudas.',
+                  style: TextStyle(color: Colores.texto2, fontSize: 12.5)),
+            ]),
+          ),
+          Campo(
+            etiqueta: _nuevo ? 'Contraseña' : 'Nueva contraseña',
+            opcional: !_nuevo,
+            error: _errores['clave'],
+            child: Entrada(controller: _clave, oculto: true, icono: Ic.lock, error: _errores['clave'] != null),
           ),
           if (!_nuevo)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Usuario activo'),
-              subtitle: const Text('Al desactivarlo se cierran sus sesiones.', style: TextStyle(color: Colores.texto2)),
-              value: _activo,
-              onChanged: (v) => setState(() => _activo = v),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Usuario activo'),
+                    Text('Al desactivarlo se cierran sus sesiones.', style: TextStyle(color: Colores.texto2, fontSize: 12.5)),
+                  ]),
+                ),
+                Switch(value: _activo, onChanged: (v) => setState(() => _activo = v)),
+              ]),
             ),
-          if (_errores['general'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_errores['general']!, style: const TextStyle(color: Colores.rojo))),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: _guardando ? null : _guardar, child: Text(_nuevo ? 'Crear usuario' : 'Guardar')),
+          if (_errores['general'] != null) ErrorCampo(_errores['general']!),
           if (!_nuevo) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _guardando ? null : () => _guardar(cerrarSesiones: true),
-              icon: const Icon(Icons.logout),
-              label: const Text('Cerrar todas sus sesiones'),
+            const SizedBox(height: 4),
+            Boton.secundario('Cerrar todas sus sesiones', icono: Ic.logout, bloque: true, alPulsar: _guardando ? null : () => _guardar(cerrarSesiones: true)),
+          ],
+          if (_eliminable) ...[
+            const SizedBox(height: 10),
+            Boton.secundario('Eliminar usuario', icono: Ic.trash, bloque: true, alPulsar: _guardando ? null : _eliminar),
+          ],
+        ]),
+        acciones: [
+          Boton.secundario('Cancelar', alPulsar: () => Navigator.pop(context, false)),
+          Boton(_nuevo ? 'Crear usuario' : 'Guardar', cargando: _guardando, alPulsar: _guardar),
+        ],
+      );
+}
+
+/// `.theme-switch`: conmutador de dos opciones.
+class _Selector extends StatelessWidget {
+  final List<(String, String, List<Forma>)> opciones;
+  final String valor;
+  final ValueChanged<String> alCambiar;
+  const _Selector({required this.opciones, required this.valor, required this.alCambiar});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: Colores.superficie2, borderRadius: BorderRadius.circular(Radios.md), border: Border.all(color: Colores.linea2)),
+        child: Row(children: [
+          for (final (i, (id, etiqueta, icono)) in opciones.indexed) ...[
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(
+              child: Material(
+                color: id == valor ? Colores.superficie : Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(Radios.sm),
+                  side: BorderSide(color: id == valor ? Colores.linea2 : Colors.transparent),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(Radios.sm),
+                  onTap: () => alCambiar(id),
+                  child: SizedBox(
+                    height: 42,
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icono(icono, tamano: 18, color: id == valor ? Colores.acento : Colores.texto2),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(etiqueta,
+                            overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: id == valor ? Colores.texto : Colores.texto2)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
             ),
           ],
         ]),
-      ),
-    );
-  }
+      );
 }

@@ -9,7 +9,7 @@ import '../tema.dart';
 import '../widgets/comunes.dart';
 import 'detalle_cliente.dart';
 
-/// Panel con totales, balones pendientes, semana y mayores deudas.
+/// Panel de resumen, como `js/views/summary.js`: deuda total, balones pendientes y mayores deudas.
 class PantallaResumen extends StatelessWidget {
   const PantallaResumen({super.key});
 
@@ -20,198 +20,199 @@ class PantallaResumen extends StatelessWidget {
     final top = r.ranking.where((x) => x.situacion.saldo.dinero > 0).take(5).toList();
     final maximo = top.isEmpty ? 1 : top.first.situacion.saldo.dinero;
 
-    Widget kpi(String valor, String etiqueta) => Expanded(
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
+    // Estadísticas compactas: deuda total con los clientes que deben y, debajo, los balones.
+    final estadisticas = Tarjeta(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Seccion('Estadísticas'),
+        // `.money-card`
+        FondoHeroe(
+          suave: true,
+          radio: Radios.lg,
+          borde: const Color(0x2EB6A8FF),
+          relleno: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                FittedBox(fit: BoxFit.scaleDown, child: Text(valor, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w300))),
-                const SizedBox(height: 2),
-                Text(etiqueta, style: const TextStyle(fontSize: 12, color: Colores.texto2)),
+                Row(children: [
+                  Icono(Ic.cash, tamano: 16, color: Colores.acento),
+                  SizedBox(width: 8),
+                  Flexible(child: Text('Deuda total de dinero', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colores.texto2))),
+                ]),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(formatoSoles(r.totales.dinero), style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w300, height: 1.1, letterSpacing: -0.6)),
+                ),
               ]),
             ),
-          ),
-        );
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Resumen')),
-      body: Column(children: [
-        const BarraSincronizacion(),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: e.sincronizar,
-            child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 32), children: [
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(gradient: Colores.heroe, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colores.linea)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Row(children: [
-                    Icon(Icons.payments_outlined, size: 18, color: Colores.texto2),
-                    SizedBox(width: 6),
-                    Flexible(child: Text('Deuda total de dinero', style: TextStyle(color: Colores.texto2), overflow: TextOverflow.ellipsis)),
-                  ]),
-                  const SizedBox(height: 8),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(formatoSoles(r.totales.dinero), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w200)),
-                  ),
-                ]),
-              ),
-              const SizedBox(height: 8),
-              Row(children: [
-                kpi('${r.deudores}', 'Clientes con deuda'),
-                const SizedBox(width: 8),
-                kpi('${r.deudasActivas}', 'Deudas activas'),
-                const SizedBox(width: 8),
-                kpi('${r.clientesActivos}', 'Clientes activos'),
-              ]),
-              const Seccion('Balones pendientes'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Row(children: [
-                    for (final b in balones)
-                      Expanded(
-                        child: Column(children: [
-                          Text(b.etiqueta, style: const TextStyle(color: Colores.texto2, fontSize: 12)),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            width: 64,
-                            height: 64,
-                            child: Stack(alignment: Alignment.center, children: [
-                              SizedBox.expand(
-                                child: CircularProgressIndicator(
-                                  value: r.deudores == 0 ? 0 : r.deudoresPorBalon[b.id]! / r.deudores,
-                                  strokeWidth: 5,
-                                  color: Colores.acento,
-                                  backgroundColor: Colores.superficie3,
-                                ),
-                              ),
-                              Text('${r.totales.balones[b.id]}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-                            ]),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(plural(r.deudoresPorBalon[b.id]!, 'cliente', 'clientes'), style: const TextStyle(color: Colores.texto2, fontSize: 12)),
-                        ]),
-                      ),
-                  ]),
-                ),
-              ),
-              const Seccion('Últimos 7 días'),
-              _Semana(r.semana),
-              Seccion('Mayores deudas', extra: top.isEmpty ? null : Contador(top.length)),
-              if (top.isEmpty) const EstadoVacio(icono: Icons.verified_outlined, titulo: 'Sin deudas de dinero'),
-              for (final x in top)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaDetalleCliente(x.cliente.id))),
-                    title: Text(x.cliente.nombre, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(value: x.situacion.saldo.dinero / maximo, minHeight: 6, color: Colores.acento, backgroundColor: Colores.superficie3),
-                      ),
-                    ),
-                    trailing: Text(formatoSoles(x.situacion.saldo.dinero), style: const TextStyle(color: Colores.verde, fontWeight: FontWeight.w600)),
-                  ),
-                ),
+            const SizedBox(width: 12),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('${r.deudores}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w300, height: 1.1)),
+              Text(r.deudores == 1 ? 'cliente con deuda' : 'clientes con deuda', style: TextStyle(fontSize: 11.5, color: Colores.texto2)),
             ]),
-          ),
+          ]),
         ),
+        const SizedBox(height: 10),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final (i, b) in balones.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: _Anillo(
+                etiqueta: b.etiqueta,
+                total: r.totales.balones[b.id]!,
+                parte: r.deudores == 0 ? 0 : r.deudoresPorBalon[b.id]! / r.deudores,
+                pie: plural(r.deudoresPorBalon[b.id]!, 'cliente', 'clientes'),
+              ),
+            ),
+          ],
+        ]),
       ]),
+    );
+
+    final mayores = Tarjeta(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Seccion('Mayores deudas'),
+        if (top.isEmpty)
+          const EstadoVacio(icono: Ic.check, titulo: 'Sin deudas de dinero')
+        else
+          ListaPunteada([
+            for (final x in top)
+              _FilaRanking(
+                nombre: x.cliente.nombre,
+                valor: x.situacion.saldo.dinero,
+                maximo: maximo,
+                alPulsar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaDetalleCliente(x.cliente.id))),
+              ),
+          ]),
+      ]),
+    );
+
+    return Pantalla(
+      titulo: 'Resumen general',
+      espacioNav: true,
+      alRefrescar: e.sincronizar,
+      hijos: [
+        LayoutBuilder(
+          builder: (context, k) => k.maxWidth >= 928
+              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: estadisticas),
+                  const SizedBox(width: 20),
+                  Expanded(child: mayores),
+                ])
+              : Column(children: [estadisticas, mayores]),
+        ),
+      ],
     );
   }
 }
 
-class _Semana extends StatelessWidget {
-  final List<DiaResumen> dias;
-  const _Semana(this.dias);
+/// `.ring-stat`: anillo lavanda con el total de balones y los clientes que los deben.
+class _Anillo extends StatelessWidget {
+  final String etiqueta;
+  final int total;
+  final double parte;
+  final String pie;
+  const _Anillo({required this.etiqueta, required this.total, required this.parte, required this.pie});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        decoration: BoxDecoration(color: Colores.superficie2, borderRadius: BorderRadius.circular(Radios.md), border: Border.all(color: Colores.linea)),
+        child: Column(children: [
+          Text(etiqueta, style: TextStyle(fontSize: 12.5, color: Colores.texto2)),
+          const SizedBox(height: 8),
+          LayoutBuilder(builder: (context, k) {
+            final lado = math.min(60.0, k.maxWidth);
+            return SizedBox(
+              width: lado,
+              height: lado,
+              child: CustomPaint(
+                painter: _PintorAnillo(parte),
+                child: Center(child: Text('$total', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w300, height: 1))),
+              ),
+            );
+          }),
+          const SizedBox(height: 8),
+          Text(pie, textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
+        ]),
+      );
+}
+
+class _PintorAnillo extends CustomPainter {
+  final double parte;
+  _PintorAnillo(this.parte);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const grosor = 5.0;
+    final rect = (Offset.zero & size).deflate(grosor / 2);
+    final base = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = grosor
+      ..color = Colores.superficie3;
+    canvas.drawOval(rect, base);
+    if (parte <= 0) return;
+    final barrido = 2 * math.pi * parte.clamp(0, 1);
+    // Resplandor (drop-shadow lavanda) y arco.
+    canvas.drawArc(rect, -math.pi / 2, barrido, false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = grosor
+          ..color = const Color(0x33B6A8FF)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    canvas.drawArc(rect, -math.pi / 2, barrido, false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = grosor
+          ..color = Colores.acento);
+  }
+
+  @override
+  bool shouldRepaint(_PintorAnillo old) => old.parte != parte;
+}
+
+/// `.rank-row`: nombre, barra segmentada y monto.
+class _FilaRanking extends StatelessWidget {
+  final String nombre;
+  final int valor;
+  final int maximo;
+  final VoidCallback alPulsar;
+  const _FilaRanking({required this.nombre, required this.valor, required this.maximo, required this.alPulsar});
 
   @override
   Widget build(BuildContext context) {
-    final deuda = dias.fold(0, (s, d) => s + d.deuda);
-    final pagos = dias.fold(0, (s, d) => s + d.pagos);
-    return Card(
+    final angosto = MediaQuery.sizeOf(context).width <= 420;
+    const segmentos = 6;
+    final encendidos = valor > 0 ? math.max(1, (valor / maximo * segmentos).round()) : 0;
+    return InkWell(
+      onTap: alPulsar,
       child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Row(children: [
-            _Leyenda(Colores.acento, 'Deuda'),
-            SizedBox(width: 14),
-            _Leyenda(Colores.rojo, 'Pagos'),
-          ]),
-          const SizedBox(height: 10),
-          SizedBox(height: 120, child: CustomPaint(painter: _Grafico(dias))),
-          const SizedBox(height: 6),
-          Row(children: [
-            for (final d in dias) Expanded(child: Text(d.etiqueta, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colores.texto2))),
-          ]),
-          const Divider(height: 24),
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Deuda registrada', style: TextStyle(fontSize: 12, color: Colores.texto2)),
-                Text(formatoSoles(deuda), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-              ]),
-            ),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Pagos recibidos', style: TextStyle(fontSize: 12, color: Colores.texto2)),
-                Text(formatoSoles(pagos), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-              ]),
-            ),
-          ]),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(children: [
+          Expanded(child: Text(nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
+          SizedBox(width: angosto ? 10 : 14),
+          SizedBox(
+            width: angosto ? 64 : 100,
+            height: 6,
+            child: Row(children: [
+              for (var i = 0; i < segmentos; i++) ...[
+                if (i > 0) const SizedBox(width: 3),
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: i < encendidos ? Colores.acento : Colores.superficie3,
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: i < encendidos ? const [BoxShadow(color: Color(0x80B6A8FF), blurRadius: 6)] : null,
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+          SizedBox(width: angosto ? 10 : 14),
+          Text(formatoSoles(valor), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w300)),
         ]),
       ),
     );
   }
-}
-
-class _Leyenda extends StatelessWidget {
-  final Color color;
-  final String texto;
-  const _Leyenda(this.color, this.texto);
-  @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 14, height: 3, color: color),
-        const SizedBox(width: 6),
-        Text(texto, style: const TextStyle(fontSize: 12, color: Colores.texto2)),
-      ]);
-}
-
-class _Grafico extends CustomPainter {
-  final List<DiaResumen> dias;
-  _Grafico(this.dias);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final maximo = math.max(1, dias.fold<int>(0, (m, d) => math.max(m, math.max(d.deuda, d.pagos))));
-    final ancho = size.width / dias.length;
-    Offset punto(int i, int v) => Offset(ancho * i + ancho / 2, size.height - 6 - (v / maximo) * (size.height - 16));
-
-    canvas.drawLine(Offset(ancho / 2, size.height - 6), Offset(size.width - ancho / 2, size.height - 6), Paint()..color = Colores.linea2);
-    void linea(int Function(DiaResumen) valor, Color color) {
-      final path = Path();
-      for (var i = 0; i < dias.length; i++) {
-        final p = punto(i, valor(dias[i]));
-        i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-      }
-      canvas.drawPath(path, Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeJoin = StrokeJoin.round);
-      for (var i = 0; i < dias.length; i++) {
-        canvas.drawCircle(punto(i, valor(dias[i])), 2.8, Paint()..color = color);
-      }
-    }
-
-    linea((d) => d.pagos, Colores.rojo);
-    linea((d) => d.deuda, Colores.acento);
-  }
-
-  @override
-  bool shouldRepaint(covariant _Grafico old) => true;
 }

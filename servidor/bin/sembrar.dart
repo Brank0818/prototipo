@@ -46,7 +46,7 @@ Future<void> main() async {
       ('mov', hace(m: 1, d: 5, h: 8, min: 15), [debe(120), presta('10', 2)], 'Pedido para la bodega'),
       ('mov', hace(d: 20, h: 17, min: 40), [paga(40)], ''),
       ('mov', hace(d: 2, h: 11, min: 5), [presta('45', 1)], 'Entrega a domicilio'),
-      ('mov', hace(d: 1, h: 16, min: 20), [debe(45), presta('10', 1), devuelve('10', 1)], 'Cambio de balón'),
+      ('mov', hace(d: 1, h: 16, min: 20), [debe(45), presta('10', 1)], 'Recarga y un balón más'),
     ]),
     ({'nombre': 'Restaurante El Buen Sabor S.A.C.', 'tipo_doc': 'RUC', 'num_doc': '20512345678', 'telefono': '01 456 7890', 'direccion': 'Jr. Huallaga 512, Cercado de Lima'},
         hace(a: 1, m: 2, d: 3), [
@@ -91,7 +91,7 @@ Future<void> main() async {
     ]),
     ({'nombre': 'Bodega Sofía', 'tipo_doc': '', 'num_doc': '', 'telefono': '921 456 789', 'direccion': 'Calle 5 Mz. H Lt. 12, Puente Piedra'},
         hace(d: 40), [
-      ('mov', hace(d: 1, h: 10, min: 15), [debe(20), presta('5', 2), presta('10', 1)], ''),
+      ('mov', hace(d: 1, h: 10, min: 15), [debe(20), presta('5', 2)], ''),
     ]),
     ({'nombre': 'Luis Alberto Rojas', 'tipo_doc': '', 'num_doc': '', 'telefono': '934 567 210', 'direccion': ''}, hace(d: 1, h: 15), []),
   ];

@@ -1,3 +1,5 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:glp_dominio/glp_dominio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -5,27 +7,13 @@ import 'package:provider/provider.dart';
 import '../datos/estado.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import '../datos/reporte.dart';
 import 'usuarios.dart';
 
+/// Ajustes, con la estructura de `js/views/settings.js`: usuario, sincronización y cuenta; el tema en la barra
+/// superior y «Cerrar sesión» al final, suelto.
 class PantallaAjustes extends StatelessWidget {
   const PantallaAjustes({super.key});
-
-  Future<void> _salir(BuildContext context, EstadoApp e) async {
-    final mias = e.enCola.where((p) => p.usuarioId == e.usuario?.id).length;
-    if (mias > 0) {
-      await e.sincronizar();
-      if (!context.mounted) return;
-    }
-    final quedan = e.enCola.where((p) => p.usuarioId == e.usuario?.id).length;
-    final ok = await confirmar(context,
-        titulo: '¿Cerrar sesión?',
-        mensaje: quedan > 0
-            ? 'Tienes ${plural(quedan, 'operación', 'operaciones')} sin enviar. No se borrarán: se enviarán cuando vuelvas a entrar con tu usuario y haya conexión.'
-            : 'Tendrás que volver a ingresar tu usuario y contraseña (con conexión).',
-        aceptar: 'Cerrar sesión',
-        icono: Icons.logout);
-    if (ok) await e.cerrarSesion();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,78 +21,78 @@ class PantallaAjustes extends StatelessWidget {
     final u = e.usuario;
     if (u == null) return const SizedBox.shrink();
     final otros = e.enColaDeOtros;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Ajustes')),
-      body: ListView(padding: const EdgeInsets.all(12), children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(gradient: Colores.heroe, borderRadius: BorderRadius.circular(22)),
+
+    return Pantalla(
+      titulo: 'Ajustes',
+      espacioNav: true,
+      estrecho: true,
+      accion: InterruptorTema(
+        claro: e.modoClaro,
+        alCambiar: (v) {
+          aplicarModo(claro: v);
+          e.cambiarModoClaro(v);
+        },
+      ),
+      hijos: [
+        // `.user-card`
+        Tarjeta(
+          anillo: true,
           child: Row(children: [
-            CircleAvatar(radius: 24, backgroundColor: Colores.acentoSuave, child: Text(u.nombre.characters.first.toUpperCase(), style: const TextStyle(color: Colores.acento, fontSize: 20))),
-            const SizedBox(width: 12),
+            const AvatarUsuario(tamano: 64),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(u.nombre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                Text('@${u.usuario}', style: const TextStyle(color: Colores.texto2)),
+                Text(u.nombre, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w400, height: 1.2)),
+                const SizedBox(height: 2),
+                Text('@${u.usuario}', style: TextStyle(fontSize: 12, color: Colores.apagado)),
+                const SizedBox(height: 8),
+                Etiqueta.oscura(u.etiquetaRol),
               ]),
             ),
-            Etiqueta.acento(u.etiquetaRol),
           ]),
         ),
-        const Seccion('Sincronización'),
-        Card(
-          child: Column(children: [
-            ListTile(
-              leading: Icon(e.enLinea ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, color: e.enLinea ? Colores.acento : Colores.ambar),
-              title: Text(e.enLinea ? 'Conectado' : 'Sin conexión'),
-              subtitle: Text(
-                [
-                  if (e.ultimaSincronizacion != null) 'Última sincronización: ${formatoFechaHora(e.ultimaSincronizacion!)}',
-                  if (e.errorSincronizacion != null && !e.enLinea) e.errorSincronizacion!,
-                ].join('\n'),
-                style: const TextStyle(color: Colores.texto2),
+        Tarjeta(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Seccion('Sincronización'),
+            FilasEstadistica([
+              ('Estado', e.enLinea ? 'Conectado' : 'Sin conexión'),
+              ('Operaciones por enviar', '${e.enCola.length}'),
+              if (e.ultimaSincronizacion != null) ('Última sincronización', formatoFechaHora(e.ultimaSincronizacion!)),
+            ]),
+            if (otros.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Pista(Ic.warning,
+                    '${plural(otros.length, 'es', 'son')} de ${otros.map((p) => p.usuarioNombre).toSet().join(', ')}: se enviarán cuando esa persona inicie sesión.',
+                    color: Colores.ambar),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.cloud_upload_outlined),
-              title: Text(e.enCola.isEmpty ? 'Nada pendiente de enviar' : '${plural(e.enCola.length, 'operación', 'operaciones')} por enviar'),
-              subtitle: otros.isEmpty
-                  ? null
-                  : Text('${plural(otros.length, 'es', 'son')} de ${otros.map((p) => p.usuarioNombre).toSet().join(', ')}: se enviarán cuando esa persona inicie sesión.',
-                      style: const TextStyle(color: Colores.ambar)),
-              trailing: e.sincronizando
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : TextButton(onPressed: e.sincronizar, child: const Text('Sincronizar')),
-            ),
-            ListTile(leading: const Icon(Icons.dns_outlined), title: const Text('Servidor'), subtitle: Text(e.servidor, style: const TextStyle(color: Colores.texto2))),
+            Boton.secundario('Sincronizar ahora', icono: Ic.refresh, bloque: true, cargando: e.sincronizando, alPulsar: e.sincronizar),
+            const SizedBox(height: 10),
+            Pista(Ic.server, 'Servidor: ${e.servidor}'),
           ]),
         ),
-        const Seccion('Cuenta'),
-        Card(
-          child: Column(children: [
-            ListTile(
-              leading: const Icon(Icons.password),
-              title: const Text('Cambiar contraseña'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showDialog<void>(context: context, builder: (_) => const _DialogoClave()),
-            ),
-            if (u.esAdmin)
-              ListTile(
-                leading: const Icon(Icons.manage_accounts_outlined),
-                title: const Text('Usuarios y sesiones'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaUsuarios())),
-              ),
-            ListTile(
-              leading: const Icon(Icons.logout, color: Colores.rojo),
-              title: const Text('Cerrar sesión', style: TextStyle(color: Colores.rojo)),
-              onTap: () => _salir(context, e),
-            ),
+        Tarjeta(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Seccion('Cuenta'),
+            Boton.secundario('Cambiar contraseña',
+                icono: Ic.lock, bloque: true, alPulsar: () => mostrarDialogo<void>(context, (_) => const _DialogoClave())),
+            if (u.esAdmin) ...[
+              const SizedBox(height: 10),
+              Boton.secundario('Usuarios y sesiones',
+                  icono: Ic.users, bloque: true, alPulsar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PantallaUsuarios()))),
+            ],
           ]),
         ),
-        const SizedBox(height: 24),
-        const Center(child: Text('GLP Control · versión 1.0.0', style: TextStyle(color: Colores.apagado, fontSize: 12))),
-      ]),
+        if (u.esAdmin)
+          Tarjeta(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Seccion('Reportes'),
+              const _BotonReporte(),
+            ]),
+          ),
+        const SizedBox(height: 6),
+        Boton('Cerrar sesión', icono: Ic.logout, bloque: true, alto: 54, alPulsar: () => cerrarSesion(context)),
+      ],
     );
   }
 }
@@ -139,16 +127,69 @@ class _DialogoClaveState extends State<_DialogoClave> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Cambiar contraseña'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: _actual, obscureText: true, decoration: InputDecoration(labelText: 'Contraseña actual', errorText: _errores['actual'])),
-          const SizedBox(height: 12),
-          TextField(controller: _nueva, obscureText: true, decoration: InputDecoration(labelText: 'Nueva contraseña', errorText: _errores['nueva'])),
+  Widget build(BuildContext context) => Modal(
+        icono: Ic.lock,
+        titulo: 'Cambiar contraseña',
+        cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Campo(
+            etiqueta: 'Contraseña actual',
+            error: _errores['actual'],
+            child: Entrada(controller: _actual, oculto: true, icono: Ic.lock, error: _errores['actual'] != null),
+          ),
+          Campo(
+            etiqueta: 'Nueva contraseña',
+            margen: 0,
+            error: _errores['nueva'],
+            child: Entrada(controller: _nueva, oculto: true, icono: Ic.lock, error: _errores['nueva'] != null, alEnviar: (_) => _guardar()),
+          ),
         ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(onPressed: _guardando ? null : _guardar, child: const Text('Guardar')),
+        acciones: [
+          Boton.secundario('Cancelar', alPulsar: () => Navigator.pop(context)),
+          Boton('Guardar', cargando: _guardando, alPulsar: _guardar),
         ],
       );
+}
+
+/// Reporte PDF de clientes con deuda (solo administradores): sincroniza, lo genera y pide dónde guardarlo.
+class _BotonReporte extends StatefulWidget {
+  const _BotonReporte();
+  @override
+  State<_BotonReporte> createState() => _BotonReporteState();
+}
+
+class _BotonReporteState extends State<_BotonReporte> {
+  var _generando = false;
+
+  Future<void> _descargar() async {
+    final e = context.read<EstadoApp>();
+    setState(() => _generando = true);
+    try {
+      // Los datos más recientes del servidor (sin conexión se usa la última copia y el PDF lo indica).
+      await e.sincronizar();
+      final fuentes = FuentesReporte.desdeBytes(
+        await rootBundle.load('fonts/Outfit-400.ttf'),
+        await rootBundle.load('fonts/Outfit-500.ttf'),
+        await rootBundle.load('fonts/Outfit-600.ttf'),
+      );
+      final fecha = DateTime.now();
+      final bytes = await generarReportePdf(
+        reporteDeudas(e.clientes),
+        fuentes: fuentes,
+        fecha: fecha,
+        generadoPor: e.usuario?.nombre ?? '',
+        sincronizado: e.ultimaSincronizacion,
+        sinEnviar: e.enCola.length,
+      );
+      final destino = await FilePicker.saveFile(fileName: nombreReporte(fecha), bytes: bytes, mimeType: 'application/pdf', dialogTitle: 'Guardar reporte');
+      if (destino != null && mounted) avisar(context, 'Reporte guardado');
+    } catch (error) {
+      if (mounted) await alerta(context, titulo: 'No se pudo generar el reporte', mensaje: '$error');
+    } finally {
+      if (mounted) setState(() => _generando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Boton.secundario('Descargar reporte de deudas (PDF)', icono: Ic.download, bloque: true, cargando: _generando, alPulsar: _descargar);
 }

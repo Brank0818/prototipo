@@ -13,7 +13,7 @@ class ServicioAvisos {
 
   Future<Map<String, Object?>> listar(Actor actor, {int limite = 60}) async {
     final filas = await bd.pool.execute(
-      Sql.named('select id, tipo, titulo, mensaje, cliente_id, creada_en, leida_en from notificaciones '
+      Sql.named('select id, tipo, titulo, mensaje, cliente_id, creada_en, leida_en, datos from notificaciones '
           'where usuario_id = @u:uuid order by id desc limit @l:int4'),
       parameters: {'u': actor.id, 'l': limite},
     );
@@ -29,6 +29,7 @@ class ServicioAvisos {
               'id': f['id'], 'tipo': f['tipo'], 'titulo': f['titulo'], 'mensaje': f['mensaje'], 'cliente_id': f['cliente_id'], //
               'creada_en': (f['creada_en'] as DateTime).toIso8601String(),
               'leida_en': (f['leida_en'] as DateTime?)?.toIso8601String(),
+              'datos': f['datos'],
             };
           }(),
       ],

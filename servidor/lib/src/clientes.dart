@@ -125,18 +125,22 @@ class ServicioClientes {
   }
 
   /// Clientes que cambiaron después de la versión [desde] (sincronización incremental).
-  Future<({List<Cliente> clientes, int cursor, bool hayMas})> cambiosDesde(int desde, int limite) async {
+  Future<({List<Cliente> clientes, List<String> eliminados, int cursor, bool hayMas})> cambiosDesde(int desde, int limite) async {
     // Instantánea única: clientes, deudas y movimientos coherentes entre sí.
     return bd.pool.runTx(settings: lectura, (s) async {
+      // Clientes cambiados y clientes eliminados comparten la misma secuencia de versiones.
       final filas = await s.execute(
-        Sql.named('select id, version from clientes where version > @v:int8 order by version limit @l:int4'),
+        Sql.named('select id, version, false from clientes where version > @v:int8 '
+            'union all select id, version, true from clientes_eliminados where version > @v:int8 '
+            'order by 2 limit @l:int4'),
         parameters: {'v': desde, 'l': limite + 1},
       );
       final hayMas = filas.length > limite;
       final tomadas = filas.take(limite).toList();
-      final clientes = await cargar(s, [for (final f in tomadas) f[0] as String]);
+      final clientes = await cargar(s, [for (final f in tomadas) if (f[2] != true) f[0] as String]);
+      final eliminados = [for (final f in tomadas) if (f[2] == true) f[0] as String];
       final cursor = tomadas.isEmpty ? desde : tomadas.last[1] as int;
-      return (clientes: clientes, cursor: cursor, hayMas: hayMas);
+      return (clientes: clientes, eliminados: eliminados, cursor: cursor, hayMas: hayMas);
     });
   }
 
@@ -312,13 +316,27 @@ class ServicioClientes {
       parameters: {'id': id, 'k': r.contrato.id, 'c': clienteId, 'f': fecha, 'u': actor.id, 'nombre': actor.nombre, 'notas': notas},
     );
     await _insertarDetalles(tx, id, detalles);
+    final conceptosJson = [for (final d in detalles) d.toJson()];
     await auditar(tx,
         tipo: 'movimiento',
         accion: 'Movimiento registrado',
-        descripcion: '$codigo · ${cliente.nombre} · ${plural(detalles.length, 'concepto', 'conceptos')}',
+        descripcion: '$codigo · ${cliente.nombre}',
         usuario: actor,
         clienteId: clienteId,
-        fecha: fecha);
+        fecha: fecha,
+        datos: {'detalles': conceptosJson});
+    // Aviso a los demás usuarios (sin ids ni códigos). La app arma el texto con su hora local.
+    final otros = [
+      for (final f in await tx.execute(Sql.named('select id from usuarios where activo and id <> @u:uuid'), parameters: {'u': actor.id})) f[0] as String,
+    ];
+    await notificar(tx,
+        usuarios: otros,
+        tipo: 'movimiento',
+        titulo: 'Movimiento registrado',
+        mensaje: '${cliente.nombre} · ${describirDetalles(detalles)} · ${actor.nombre}',
+        clienteId: clienteId,
+        clave: 'movimiento:$id',
+        datos: {'cliente': cliente.nombre, 'detalles': conceptosJson, 'responsable': actor.nombre, 'fecha': fecha.toIso8601String()});
     if (r.deudaSaldada) {
       await _guardarEstadoContrato(tx, r.contrato);
       await auditar(tx,
@@ -388,6 +406,62 @@ class ServicioClientes {
           clienteId: id);
       await marcarCambio(tx, id);
       return (await cargar(tx, [id])).first;
+    });
+  }
+
+  /// Elimina un cliente desactivado con sus deudas y movimientos (solo administradores).
+  /// [confirmacion] es el nombre del cliente tal como lo escribió el administrador.
+  Future<void> eliminarCliente(Actor actor, String id, String confirmacion) async {
+    actor.exigirAdmin();
+    await bd.pool.runTx((tx) async {
+      final cliente = await cargarUno(tx, id, bloquear: true);
+      final error = comprobarEliminacion(cliente);
+      if (error != null) throw ErrorApi.conflicto(error);
+      if (!nombreConfirmado(cliente, confirmacion)) throw const ErrorApi.solicitud('El nombre escrito no coincide con el del cliente.');
+      final movimientos = cliente.contratos.fold(0, (n, k) => n + k.movimientos.length);
+
+      final p = {'id': id};
+      await tx.execute(
+          Sql.named('delete from movimiento_detalles where movimiento_id in (select id from movimientos where cliente_id = @id:uuid)'),
+          parameters: p);
+      await tx.execute(Sql.named('delete from movimientos where cliente_id = @id:uuid'), parameters: p);
+      await tx.execute(Sql.named('delete from contratos where cliente_id = @id:uuid'), parameters: p);
+      await tx.execute(Sql.named('delete from clientes where id = @id:uuid'), parameters: p);
+      await auditar(tx,
+          tipo: 'cliente',
+          accion: 'Cliente eliminado',
+          descripcion: '${cliente.nombre} · ${plural(cliente.contratos.length, 'deuda', 'deudas')} · '
+              '${plural(movimientos, 'movimiento', 'movimientos')}',
+          usuario: actor);
+      // Igual que marcarCambio: la versión se toma con el bloqueo, al final de la transacción.
+      await tx.execute('select pg_advisory_xact_lock(7281)');
+      await tx.execute(Sql.named('insert into clientes_eliminados (id, eliminado_por) values (@id:uuid, @u:uuid) on conflict (id) do nothing'),
+          parameters: {'id': id, 'u': actor.id});
+    });
+  }
+
+  /// Elimina una deuda saldada con sus movimientos (solo administradores). Queda en la auditoría.
+  Future<Cliente> eliminarContrato(Actor actor, String clienteId, String contratoId) async {
+    actor.exigirAdmin();
+    return bd.pool.runTx((tx) async {
+      final cliente = await cargarUno(tx, clienteId, bloquear: true);
+      final error = comprobarEliminacionContrato(cliente, contratoId);
+      if (error != null) throw ErrorApi.conflicto(error);
+      final k = cliente.contratos.firstWhere((k) => k.id == contratoId);
+      final p = {'k': contratoId};
+      await tx.execute(
+          Sql.named('delete from movimiento_detalles where movimiento_id in (select id from movimientos where contrato_id = @k:uuid)'),
+          parameters: p);
+      await tx.execute(Sql.named('delete from movimientos where contrato_id = @k:uuid'), parameters: p);
+      await tx.execute(Sql.named('delete from contratos where id = @k:uuid'), parameters: p);
+      await auditar(tx,
+          tipo: 'contrato',
+          accion: 'Deuda eliminada',
+          descripcion: '${k.etiqueta} · ${cliente.nombre} · ${plural(k.movimientos.length, 'movimiento', 'movimientos')}',
+          usuario: actor,
+          clienteId: clienteId);
+      await marcarCambio(tx, clienteId);
+      return (await cargar(tx, [clienteId])).first;
     });
   }
 

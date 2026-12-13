@@ -32,7 +32,7 @@ class ServicioUsuarios {
     final filas = await bd.pool.execute(
       'select u.id, u.usuario, u.nombre, u.rol, u.activo, u.creado_en, '
       'count(s.id) filter (where s.cerrada_en is null and s.expira_en > now()) as sesiones, max(s.ultimo_uso) as ultimo_uso '
-      'from usuarios u left join sesiones s on s.usuario_id = u.id group by u.id order by u.activo desc, u.nombre',
+      'from usuarios u left join sesiones s on s.usuario_id = u.id where u.eliminado_en is null group by u.id order by u.activo desc, u.nombre',
     );
     return [
       for (final r in filas)
@@ -81,7 +81,8 @@ class ServicioUsuarios {
   Future<void> actualizar(Actor actor, String id, Map<String, Object?> j) async {
     actor.exigirAdmin();
     await bd.pool.runTx((tx) async {
-      final filas = await tx.execute(Sql.named('select usuario, nombre, rol, activo from usuarios where id = @id:uuid for update'), parameters: {'id': id});
+      final filas = await tx.execute(Sql.named('select usuario, nombre, rol, activo from usuarios where id = @id:uuid and eliminado_en is null for update'),
+          parameters: {'id': id});
       if (filas.isEmpty) throw const ErrorApi.noEncontrado('El usuario no existe.');
       final f = filas.first.toColumnMap();
       final usuario = f['usuario'] as String;
@@ -133,6 +134,23 @@ class ServicioUsuarios {
       if (cambios.isEmpty) return;
       await tx.execute(Sql.named('update usuarios set actualizado_en = now() where id = @id:uuid'), parameters: {'id': id});
       await auditar(tx, tipo: 'usuario', accion: 'Usuario modificado', descripcion: '@$usuario · ${cambios.join(', ')}', usuario: actor);
+    });
+  }
+
+  /// Elimina un usuario desactivado. Se conserva la fila (marcada) para el historial.
+  Future<void> eliminar(Actor actor, String id) async {
+    actor.exigirAdmin();
+    await bd.pool.runTx((tx) async {
+      final filas = await tx.execute(Sql.named('select usuario, nombre, activo from usuarios where id = @id:uuid and eliminado_en is null for update'),
+          parameters: {'id': id});
+      if (filas.isEmpty) throw const ErrorApi.noEncontrado('El usuario no existe.');
+      final f = filas.first.toColumnMap();
+      if (id == actor.id) throw const ErrorApi.conflicto('No puedes eliminar tu propio usuario.');
+      if (f['activo'] == true) throw const ErrorApi.conflicto('Solo se pueden eliminar usuarios desactivados. Desactívalo primero.');
+      await tx.execute(Sql.named('update usuarios set eliminado_en = now(), actualizado_en = now() where id = @id:uuid'), parameters: {'id': id});
+      await tx.execute(Sql.named('update sesiones set cerrada_en = coalesce(cerrada_en, now()), fcm_token = null where usuario_id = @id:uuid'),
+          parameters: {'id': id});
+      await auditar(tx, tipo: 'usuario', accion: 'Usuario eliminado', descripcion: '@${f['usuario']} · ${f['nombre']}', usuario: actor);
     });
   }
 

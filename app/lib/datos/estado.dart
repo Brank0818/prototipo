@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import 'almacen.dart';
 import 'api.dart';
+import 'push.dart';
 import 'servicios.dart';
 
 const _uuid = Uuid();
@@ -33,29 +34,24 @@ class ResultadoRegistro {
   const ResultadoRegistro(this.comprobacion, {this.enCola = false, this.rechazo});
 }
 
-class Notificacion {
-  final int id;
-  final String tipo;
-  final String titulo;
-  final String mensaje;
-  final String? clienteId;
-  final DateTime creadaEn;
-  final bool leida;
-  const Notificacion(this.id, this.tipo, this.titulo, this.mensaje, this.clienteId, this.creadaEn, this.leida);
+/// Título de una notificación del sistema: en las de movimientos, el nombre del cliente.
+String tituloNotificacion(String tipo, String titulo, Map<String, dynamic>? datos) {
+  final cliente = datos?['cliente'] as String? ?? '';
+  return tipo == 'movimiento' && cliente.isNotEmpty ? cliente : titulo;
+}
 
-  factory Notificacion.fromJson(Map<String, dynamic> j) => Notificacion(
-        j['id'] as int,
-        j['tipo'] as String,
-        j['titulo'] as String,
-        j['mensaje'] as String? ?? '',
-        j['cliente_id'] as String?,
-        DateTime.parse(j['creada_en'] as String),
-        j['leida_en'] != null,
-      );
+/// Cuerpo de una notificación. En las de movimientos: un concepto por fila y el responsable (sin ids, códigos ni fecha).
+String cuerpoNotificacion(String tipo, String mensaje, Map<String, dynamic>? datos) {
+  if (tipo != 'movimiento' || datos == null) return mensaje;
+  final detalles = detallesDesdeJson(datos['detalles']) ?? const <Detalle>[];
+  return [
+    for (final d in detalles) describirDetalles([d]),
+    datos['responsable'] as String? ?? '',
+  ].where((x) => x.isNotEmpty).join('\n');
 }
 
 /// Estado de la app: sesión, datos (copia del servidor + operaciones sin enviar),
-/// sincronización y notificaciones.
+/// sincronización, notificaciones y contador de auditoría.
 ///
 /// Los clientes que ve la app son la copia del servidor más las operaciones de
 /// la cola aplicadas encima con las mismas reglas del dominio. Así se puede
@@ -66,9 +62,16 @@ class EstadoApp extends ChangeNotifier {
   final Api api;
   final Credenciales credenciales;
   final Notificador notificador;
+  final Mensajeria mensajeria;
   final Future<String> Function() dispositivo;
 
-  EstadoApp({required this.almacen, required this.api, required this.credenciales, required this.notificador, Future<String> Function()? dispositivo})
+  EstadoApp(
+      {required this.almacen,
+      required this.api,
+      required this.credenciales,
+      required this.notificador,
+      this.mensajeria = const MensajeriaNula(),
+      Future<String> Function()? dispositivo})
       : dispositivo = dispositivo ?? (() async => 'Android');
 
   Usuario? usuario;
@@ -87,8 +90,12 @@ class EstadoApp extends ChangeNotifier {
   DateTime? ultimaSincronizacion;
   String? errorSincronizacion;
 
-  List<Notificacion> notificaciones = [];
-  int get noLeidas => notificaciones.where((n) => !n.leida).length;
+  /// Registros de auditoría de otros usuarios desde la última vez que se abrió la pestaña Auditoría.
+  int auditoriaNuevos = 0;
+  int? _auditoriaUltimo;
+
+  /// La pestaña Auditoría está a la vista: lo que llegue se da por visto.
+  bool _auditoriaAbierta = false;
 
   Timer? _reloj;
   Future<void>? _enCurso;
@@ -106,7 +113,17 @@ class EstadoApp extends ChangeNotifier {
 
   /* ======================= Arranque ======================= */
 
+  /// Tema claro (se elige en Ajustes y se guarda en el celular).
+  var modoClaro = false;
+
+  Future<void> cambiarModoClaro(bool claro) async {
+    modoClaro = claro;
+    notifyListeners();
+    await almacen.escribir('tema', claro ? 'claro' : 'oscuro');
+  }
+
   Future<void> cargar({required String servidorPorDefecto}) async {
+    modoClaro = await almacen.leer('tema') == 'claro';
     servidor = await almacen.leer('servidor') ?? servidorPorDefecto;
     api.baseUrl = servidor;
     final u = await almacen.leer('usuario');
@@ -159,6 +176,7 @@ class EstadoApp extends ChangeNotifier {
     if (cambiaServidor) {
       await almacen.vaciarCopia();
       await almacen.escribir('ultima_notificada', null);
+      await almacen.escribir('auditoria_vista', null);
     }
     servidor = nuevoServidor;
     await almacen.escribir('servidor', servidor);
@@ -167,6 +185,8 @@ class EstadoApp extends ChangeNotifier {
     sesionExpirada = false;
     await credenciales.guardar(api.token);
     await almacen.escribir('usuario', jsonEncode(usuario!.toJson()));
+    // Sesión nueva: hay que volver a enviarle el token FCM.
+    await almacen.escribir('push_registrado', null);
     await _recargar();
     notifyListeners();
     await sincronizar();
@@ -184,7 +204,8 @@ class EstadoApp extends ChangeNotifier {
     usuario = null;
     await credenciales.guardar(null);
     await almacen.escribir('usuario', null);
-    notificaciones = [];
+    await almacen.escribir('auditoria_vista', null);
+    auditoriaNuevos = 0;
     notifyListeners();
   }
 
@@ -220,7 +241,6 @@ class EstadoApp extends ChangeNotifier {
   Future<void> _recargar() async {
     _copia = await almacen.clientes();
     pendientes = await almacen.pendientes();
-    notificaciones = [for (final n in await almacen.notificaciones()) Notificacion.fromJson(n)];
     _reconstruir();
   }
 
@@ -331,14 +351,6 @@ class EstadoApp extends ChangeNotifier {
     return ResultadoRegistro(chk, enCola: p != null && !p.rechazada, rechazo: p != null && p.rechazada ? p.motivo : null);
   }
 
-  /// Quita de la lista una operación rechazada (después de revisarla).
-  Future<void> descartarRechazada(String id) async {
-    await almacen.eliminarPendientes([id]);
-    pendientes = await almacen.pendientes();
-    _reconstruir();
-    notifyListeners();
-  }
-
   /* ======================= Solo con conexión ======================= */
 
   Future<void> _guardarDelServidor(Map<String, dynamic> cliente) async {
@@ -374,6 +386,34 @@ class EstadoApp extends ChangeNotifier {
     await _guardarDelServidor((r['cliente'] as Map).cast());
   }
 
+  /// Elimina un cliente desactivado (solo administradores). [nombre] es la confirmación escrita.
+  Future<void> eliminarCliente(String id, String nombre) async {
+    final c = _clientes[id];
+    if (c == null) throw const Fallo('El cliente no existe.');
+    if (!esAdmin) throw const Fallo('Solo un administrador puede eliminar clientes.');
+    final error = comprobarEliminacion(c);
+    if (error != null) throw Fallo(error);
+    if (!nombreConfirmado(c, nombre)) throw const Fallo('El nombre escrito no coincide con el del cliente.');
+    await _exigirSinCola(id);
+    await enLineaObligatorio((api) => api.delete('/clientes/$id', {'nombre': nombre}));
+    await almacen.eliminarClientes([id]);
+    _copia.remove(id);
+    _reconstruir();
+    notifyListeners();
+  }
+
+  /// Elimina una deuda saldada con sus movimientos (solo administradores).
+  Future<void> eliminarContrato(String clienteId, String contratoId) async {
+    final c = _clientes[clienteId];
+    if (c == null) throw const Fallo('El cliente no existe.');
+    if (!esAdmin) throw const Fallo('Solo un administrador puede eliminar deudas.');
+    final error = comprobarEliminacionContrato(c, contratoId);
+    if (error != null) throw Fallo(error);
+    await _exigirSinCola(clienteId);
+    final r = await enLineaObligatorio((api) => api.delete('/clientes/$clienteId/contratos/$contratoId'));
+    await _guardarDelServidor((r['cliente'] as Map).cast());
+  }
+
   /// Modifica el último movimiento del cliente. Devuelve (reabierta, saldada).
   Future<(bool, bool)> editarMovimiento(String clienteId, String movimientoId, List<Detalle> detalles, String notas) async {
     final c = _clientes[clienteId];
@@ -400,6 +440,9 @@ class EstadoApp extends ChangeNotifier {
     sincronizando = true;
     notifyListeners();
     try {
+      // 0. Las rechazadas ya se avisaron (respuesta inmediata o notificación del servidor): se descartan.
+      await almacen.eliminarPendientes([for (final p in pendientes) if (p.rechazada) p.id]);
+
       // 1. Enviar las operaciones de este usuario, en el orden en que se registraron.
       final mias = pendientes.where((p) => !p.rechazada && p.usuarioId == u.id).toList();
       final enviadas = <String>[];
@@ -422,6 +465,7 @@ class EstadoApp extends ChangeNotifier {
       while (true) {
         final r = await api.get('/sync', {'desde': '$cursor'});
         await almacen.guardarClientes([for (final c in r['clientes'] as List) (c as Map).cast<String, dynamic>()]);
+        await almacen.eliminarClientes([for (final id in r['eliminados'] as List? ?? const []) id as String]);
         cursor = r['cursor'] as int;
         await almacen.escribir('cursor', '$cursor');
         if (r['hay_mas'] != true) break;
@@ -430,8 +474,10 @@ class EstadoApp extends ChangeNotifier {
       // 3. Lo enviado ya está en la copia del servidor: se quita de la cola.
       await almacen.eliminarPendientes(enviadas);
 
-      // 4. Notificaciones.
+      // 4. Notificaciones, contador de auditoría y token para el push.
       await _descargarNotificaciones();
+      await _contarAuditoria();
+      await _registrarPush();
 
       enLinea = true;
       errorSincronizacion = null;
@@ -455,7 +501,6 @@ class EstadoApp extends ChangeNotifier {
   Future<void> _descargarNotificaciones() async {
     final r = await api.get('/notificaciones');
     final lista = [for (final n in r['notificaciones'] as List) (n as Map).cast<String, dynamic>()];
-    await almacen.guardarNotificaciones(lista);
     final ultimaTexto = await almacen.leer('ultima_notificada');
     final maxId = lista.fold<int>(0, (m, n) => (n['id'] as int) > m ? n['id'] as int : m);
     if (ultimaTexto != null) {
@@ -463,7 +508,15 @@ class EstadoApp extends ChangeNotifier {
       // Las más antiguas primero, para que la más reciente quede arriba en la barra.
       for (final n in lista.reversed) {
         if ((n['id'] as int) > ultima && n['leida_en'] == null) {
-          await notificador.mostrar(n['id'] as int, n['titulo'] as String, n['mensaje'] as String? ?? '');
+          final datos = (n['datos'] as Map?)?.cast<String, dynamic>();
+          final tipo = n['tipo'] as String? ?? '';
+          try {
+            await notificador.mostrar(
+                n['id'] as int, tituloNotificacion(tipo, n['titulo'] as String, datos), cuerpoNotificacion(tipo, n['mensaje'] as String? ?? '', datos),
+                clienteId: n['cliente_id'] as String?, movimiento: tipo == 'movimiento');
+          } catch (error) {
+            debugPrint('No se pudo mostrar la notificación ${n['id']}: $error');
+          }
         }
       }
     }
@@ -471,10 +524,44 @@ class EstadoApp extends ChangeNotifier {
     if (ultimaTexto == null || maxId > int.parse(ultimaTexto)) await almacen.escribir('ultima_notificada', '$maxId');
   }
 
-  Future<void> marcarLeidas([List<int>? ids]) async {
-    await enLineaObligatorio((api) => api.post('/notificaciones/leidas', ids == null ? {} : {'ids': ids}));
-    await _descargarNotificaciones();
-    notificaciones = [for (final n in await almacen.notificaciones()) Notificacion.fromJson(n)];
-    notifyListeners();
+  /// Envía al servidor el token FCM de este celular si cambió (o si la sesión es nueva).
+  Future<void> _registrarPush() async {
+    final token = await mensajeria.token();
+    if (token == null || token == await almacen.leer('push_registrado')) return;
+    await api.post('/auth/push', {'token': token});
+    await almacen.escribir('push_registrado', token);
+  }
+
+  /// Firebase renovó el token: se envía en la próxima sincronización.
+  Future<void> tokenPushNuevo() async {
+    await almacen.escribir('push_registrado', null);
+    await sincronizar();
+  }
+
+  Future<void> _contarAuditoria() async {
+    final vista = int.tryParse(await almacen.leer('auditoria_vista') ?? '');
+    final r = await api.get('/auditoria/nuevos', {if (vista != null) 'desde': '$vista'});
+    _auditoriaUltimo = r['ultimo'] as int;
+    // En el primer ingreso (o con la pestaña abierta) todo cuenta como visto.
+    if (vista == null || _auditoriaAbierta) {
+      await verAuditoria();
+    } else {
+      auditoriaNuevos = r['nuevos'] as int;
+    }
+  }
+
+  /// Se abrió (o se cerró) la pestaña Auditoría: el contador vuelve a cero.
+  Future<void> abrirAuditoria(bool abierta) async {
+    _auditoriaAbierta = abierta;
+    if (abierta) await verAuditoria();
+  }
+
+  Future<void> verAuditoria() async {
+    final ultimo = _auditoriaUltimo;
+    if (auditoriaNuevos != 0) {
+      auditoriaNuevos = 0;
+      notifyListeners();
+    }
+    if (ultimo != null) await almacen.escribir('auditoria_vista', '$ultimo');
   }
 }

@@ -81,3 +81,43 @@ Resumen calcularResumen(List<Cliente> todos, [DateTime? ahora]) {
 
   return Resumen(totales, porBalon, deudores, activas, todos.length, todos.where((c) => c.activo).length, ranking, semana);
 }
+
+/* ======================= Reporte de clientes con deuda ======================= */
+
+/// Una fila del reporte: lo que debe el cliente en su deuda activa y quién hizo el último movimiento.
+class FilaReporte {
+  final Cliente cliente;
+  final Saldo saldo;
+
+  /// Base del tiempo de deuda (el último movimiento del cliente, igual que en la lista).
+  final DateTime? ultimoMovimientoEn;
+  final String responsable;
+  const FilaReporte(this.cliente, this.saldo, this.ultimoMovimientoEn, this.responsable);
+}
+
+class ReporteDeudas {
+  final List<FilaReporte> filas;
+
+  /// Suma de todas las filas: dinero y balones por tipo.
+  final Saldo total;
+  const ReporteDeudas(this.filas, this.total);
+
+  int get clientes => filas.length;
+}
+
+/// Clientes con deuda pendiente (dinero o balones), en orden alfabético, y los totales.
+ReporteDeudas reporteDeudas(List<Cliente> todos) {
+  final total = Saldo();
+  final filas = <FilaReporte>[];
+  for (final c in todos) {
+    final s = situacion(c);
+    if (!s.conDeuda) continue;
+    total.dinero += s.saldo.dinero;
+    for (final id in idsBalones) {
+      total.balones[id] = total.balones[id]! + s.saldo.balones[id]!;
+    }
+    filas.add(FilaReporte(c, s.saldo, s.ultimoMovimientoEn, ultimoMovimiento(c)?.responsable ?? ''));
+  }
+  filas.sort((a, b) => compararNombres(a.cliente.nombre, b.cliente.nombre));
+  return ReporteDeudas(filas, total);
+}

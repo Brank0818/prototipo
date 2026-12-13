@@ -52,11 +52,13 @@ Future<void> auditar(
   ActorAuditoria? usuario,
   String? clienteId,
   DateTime? fecha,
+  Map<String, Object?>? datos,
 }) async {
   await tx.execute(
-    Sql.named('insert into auditoria (fecha, tipo, accion, descripcion, usuario_id, usuario_nombre, usuario, cliente_id) '
-        'values (coalesce(@fecha:timestamptz, now()), @tipo, @accion, @descripcion, @uid:uuid, @nombre, @usuario, @cliente:uuid)'),
+    Sql.named('insert into auditoria (fecha, tipo, accion, descripcion, usuario_id, usuario_nombre, usuario, cliente_id, datos) '
+        'values (coalesce(@fecha:timestamptz, now()), @tipo, @accion, @descripcion, @uid:uuid, @nombre, @usuario, @cliente:uuid, @datos:jsonb)'),
     parameters: {
+      'datos': datos,
       'fecha': fecha,
       'tipo': tipo,
       'accion': accion,
@@ -85,12 +87,13 @@ Future<void> notificar(
   String mensaje = '',
   String? clienteId,
   String? clave,
+  Map<String, Object?>? datos,
 }) async {
   for (final u in usuarios.toSet()) {
     await tx.execute(
-      Sql.named('insert into notificaciones (usuario_id, tipo, titulo, mensaje, cliente_id, clave) '
-          'values (@u:uuid, @tipo, @titulo, @mensaje, @cliente:uuid, @clave) on conflict (usuario_id, clave) do nothing'),
-      parameters: {'u': u, 'tipo': tipo, 'titulo': titulo, 'mensaje': mensaje, 'cliente': clienteId, 'clave': clave},
+      Sql.named('insert into notificaciones (usuario_id, tipo, titulo, mensaje, cliente_id, clave, datos) '
+          'values (@u:uuid, @tipo, @titulo, @mensaje, @cliente:uuid, @clave, @datos:jsonb) on conflict (usuario_id, clave) do nothing'),
+      parameters: {'u': u, 'tipo': tipo, 'titulo': titulo, 'mensaje': mensaje, 'cliente': clienteId, 'clave': clave, 'datos': datos},
     );
   }
 }

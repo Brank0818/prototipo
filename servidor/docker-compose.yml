@@ -5,6 +5,8 @@ services:
   db:
     image: postgres:16
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_DB: glp
       POSTGRES_USER: glp
@@ -30,6 +32,12 @@ services:
       ADMIN_CLAVE: ${ADMIN_CLAVE:-1234}
       ADMIN_NOMBRE: Carlos Ramírez
       DIAS_DEUDA_ANTIGUA: 30
+      # Push con Firebase Cloud Messaging: guarda la clave de la cuenta de servicio
+      # (consola de Firebase → Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada)
+      # como servidor/secretos/firebase.json. Sin ese archivo el push queda desactivado.
+      FCM_CREDENCIALES: /app/secretos/firebase.json
+    volumes:
+      - ./secretos:/app/secretos:ro
     ports:
       - "8080:8080"
 

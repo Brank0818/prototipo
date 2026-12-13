@@ -17,6 +17,9 @@ class Config {
   /// Duración de una sesión sin uso (se renueva al usarla).
   final int diasSesion;
 
+  /// Ruta del JSON de la cuenta de servicio de Firebase (push con FCM). Sin él no se envían push.
+  final String? fcmCredenciales;
+
   const Config({
     required this.urlBaseDatos,
     this.puerto = 8080,
@@ -25,6 +28,7 @@ class Config {
     this.adminNombre = 'Administrador',
     this.diasDeudaAntigua = 30,
     this.diasSesion = 30,
+    this.fcmCredenciales,
   });
 
   factory Config.desdeEntorno([Map<String, String>? entorno]) {
@@ -42,6 +46,7 @@ class Config {
       adminNombre: e['ADMIN_NOMBRE'] ?? 'Administrador',
       diasDeudaAntigua: numero('DIAS_DEUDA_ANTIGUA', 30),
       diasSesion: numero('DIAS_SESION', 30),
+      fcmCredenciales: (e['FCM_CREDENCIALES'] ?? '').trim().isEmpty ? null : e['FCM_CREDENCIALES']!.trim(),
     );
   }
 }

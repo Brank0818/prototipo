@@ -63,9 +63,64 @@ void main() {
     expect(pago.error, contains('supera la deuda de dinero'));
     final entrega = comprobarMovimiento(c, [const Detalle.balones(entregaBalon, '10', 1)], '');
     expect(entrega.error, contains('10 kg'));
-    // Un pago puede cubrir una deuda registrada en el mismo movimiento.
-    final mixto = comprobarMovimiento(c, [const Detalle.dinero(deudaDinero, 500), const Detalle.dinero(pagoDinero, 1500)], '');
-    expect(mixto.ok, isTrue);
+  });
+
+  test('conceptos: uno o dos, distintos y del mismo lado', () {
+    final c = nuevoCliente();
+    registrar(c, [const Detalle.dinero(deudaDinero, 1000), const Detalle.balones(deudaBalon, '5', 1)]);
+    expect(comprobarMovimiento(c, [const Detalle.dinero(pagoDinero, 500), const Detalle.balones(entregaBalon, '5', 1)], '').ok, isTrue);
+    expect(comprobarMovimiento(c, [const Detalle.dinero(deudaDinero, 500), const Detalle.dinero(pagoDinero, 500)], '').error, combinacionNoValida);
+    expect(comprobarMovimiento(c, [const Detalle.dinero(deudaDinero, 500), const Detalle.balones(entregaBalon, '5', 1)], '').error, combinacionNoValida);
+    expect(comprobarMovimiento(c, [const Detalle.balones(deudaBalon, '5', 1), const Detalle.balones(deudaBalon, '10', 1)], '').error,
+        contains('una sola vez'));
+    expect(comprobarMovimiento(c, [
+      const Detalle.dinero(deudaDinero, 1),
+      const Detalle.balones(deudaBalon, '5', 1),
+      const Detalle.balones(deudaBalon, '10', 1),
+    ], '').error, contains('como máximo'));
+  });
+
+  test('saldo hasta un movimiento y eliminación de clientes', () {
+    final c = nuevoCliente();
+    final r1 = registrar(c, [const Detalle.dinero(deudaDinero, 1000), const Detalle.balones(deudaBalon, '10', 2)]);
+    registrar(c, [const Detalle.dinero(pagoDinero, 400)]);
+    final hasta = saldoHasta(r1.contrato, r1.movimiento.id);
+    expect(hasta.dinero, 1000);
+    expect(hasta.balones['10'], 2);
+    expect(saldoCliente(c).dinero, 600);
+
+    expect(comprobarEliminacion(c), contains('desactivados'));
+  });
+
+  test('reporte: solo clientes con deuda, en orden alfabético, con responsable y totales', () {
+    final zoila = Cliente(id: 'z', nombre: 'ZOILA', creadoEn: DateTime.utc(2026, 1, 1));
+    final ana = Cliente(id: 'a', nombre: 'ÁNGEL', creadoEn: DateTime.utc(2026, 1, 1));
+    final sinDeuda = Cliente(id: 's', nombre: 'BETO', creadoEn: DateTime.utc(2026, 1, 1));
+    registrar(zoila, [const Detalle.dinero(deudaDinero, 5000), const Detalle.balones(deudaBalon, '10', 2)]);
+    registrar(zoila, [const Detalle.dinero(pagoDinero, 1000)]);
+    registrar(ana, [const Detalle.balones(deudaBalon, '45', 1)]);
+    registrar(sinDeuda, [const Detalle.dinero(deudaDinero, 500)]);
+    registrar(sinDeuda, [const Detalle.dinero(pagoDinero, 500)]);
+
+    final r = reporteDeudas([zoila, sinDeuda, ana]);
+    expect([for (final f in r.filas) f.cliente.nombre], ['ÁNGEL', 'ZOILA']);
+    expect(r.clientes, 2);
+    expect(r.total.dinero, 4000);
+    expect(r.total.balones, {'5': 0, '10': 2, '45': 1});
+    expect(r.filas.last.responsable, 'Ana');
+    expect(r.filas.last.ultimoMovimientoEn, ultimoMovimiento(zoila)!.fecha);
+  });
+
+  test('solo se eliminan deudas saldadas', () {
+    final c = nuevoCliente();
+    registrar(c, [const Detalle.dinero(deudaDinero, 1000)]);
+    registrar(c, [const Detalle.dinero(pagoDinero, 1000)]);
+    registrar(c, [const Detalle.dinero(deudaDinero, 500)]);
+    final saldada = c.contratos.firstWhere((k) => !k.activo);
+    final activa = c.contratos.firstWhere((k) => k.activo);
+    expect(comprobarEliminacionContrato(c, saldada.id), isNull);
+    expect(comprobarEliminacionContrato(c, activa.id), contains('saldadas'));
+    expect(comprobarEliminacionContrato(c, 'otra'), contains('no existe'));
   });
 
   test('solo se modifica el último movimiento y puede reabrir la deuda', () {
