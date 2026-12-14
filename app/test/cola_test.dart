@@ -98,6 +98,30 @@ void main() {
     expect(await enviarColaEnSegundoPlano(), isFalse);
   });
 
+  test('sin conexión el movimiento se guarda sin esperar al servidor', () async {
+    final (e, servidor, _) = await preparar();
+    await e.sincronizar();
+    expect(e.enLinea, isFalse);
+    // La red tarda en fallar: antes el registro esperaba hasta 5 s.
+    servidor.retener = Completer();
+    final r = await e.registrarMovimiento('c1', _deuda, '').timeout(const Duration(seconds: 1));
+    expect(r.enCola, isTrue);
+    expect(e.colaPropiaPendiente, isTrue);
+    servidor.retener!.complete();
+    servidor.retener = null;
+    await e.sincronizar();
+  });
+
+  test('con conexión espera la respuesta del servidor', () async {
+    final (e, servidor, _) = await preparar();
+    servidor.conRed = true;
+    await e.sincronizar();
+    expect(e.enLinea, isTrue);
+    final r = await e.registrarMovimiento('c1', _deuda, '');
+    expect(r.enCola, isFalse);
+    expect(servidor.recibidas, hasLength(1));
+  });
+
   test('pedir sincronizar durante un envío colgado lo repite al terminar', () async {
     final (e, servidor, _) = await preparar();
     await e.registrarMovimiento('c1', _deuda, '');
