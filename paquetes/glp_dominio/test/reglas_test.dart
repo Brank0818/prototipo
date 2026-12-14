@@ -111,6 +111,29 @@ void main() {
     expect(r.filas.last.ultimoMovimientoEn, ultimoMovimiento(zoila)!.fecha);
   });
 
+  test('filtros de la lista: balones, dinero y más de 3 días, combinables y no exclusivos', () {
+    final ahora = DateTime.utc(2026, 1, 1).add(const Duration(days: 10));
+    Situacion sit(int dinero, int balones, int diasAtras) =>
+        Situacion(null, Saldo(dinero, {'10': balones}), diasAtras < 0 ? null : ahora.subtract(Duration(days: diasAtras, minutes: 1)), false);
+    final soloBalones = sit(0, 2, 1), soloDinero = sit(500, 0, 5), ambos = sit(500, 1, 5), sinDeuda = sit(0, 0, -1);
+
+    expect(const FiltrosDeuda().acepta(sinDeuda, ahora), isTrue);
+    const b = FiltrosDeuda(soloBalones: true);
+    expect([soloBalones, soloDinero, ambos, sinDeuda].map((s) => b.acepta(s, ahora)), [true, false, true, false]);
+    const d = FiltrosDeuda(soloDinero: true);
+    expect([soloBalones, soloDinero, ambos, sinDeuda].map((s) => d.acepta(s, ahora)), [false, true, true, false]);
+    const v = FiltrosDeuda(antiguos: true);
+    expect([soloBalones, soloDinero, ambos, sinDeuda].map((s) => v.acepta(s, ahora)), [false, true, true, false]);
+    // Los filtros activos se suman: basta con cumplir uno.
+    expect([soloBalones, soloDinero, ambos].map((s) => b.copiar(soloDinero: true).acepta(s, ahora)), [true, true, true]);
+    expect([soloBalones, soloDinero, ambos].map((s) => b.copiar(antiguos: true).acepta(s, ahora)), [true, true, true]);
+    final recienteDinero = sit(500, 0, 1);
+    expect(b.copiar(antiguos: true).acepta(recienteDinero, ahora), isFalse);
+    expect(d.copiar(antiguos: true).acepta(soloBalones, ahora), isFalse);
+    // Justo 3 días no es «más de 3 días».
+    expect(v.acepta(Situacion(null, Saldo(500), ahora.subtract(const Duration(days: 3)), false), ahora), isFalse);
+  });
+
   test('solo se eliminan deudas saldadas', () {
     final c = nuevoCliente();
     registrar(c, [const Detalle.dinero(deudaDinero, 1000)]);

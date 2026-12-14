@@ -28,10 +28,21 @@ class ErrorServidor implements Exception {
 class Api {
   String baseUrl;
   String? token;
-  final http.Client _http;
+  http.Client _http;
+  final bool _clientePropio;
   final Duration espera;
 
-  Api(this.baseUrl, {this.token, http.Client? cliente, this.espera = const Duration(seconds: 15)}) : _http = cliente ?? http.Client();
+  Api(this.baseUrl, {this.token, http.Client? cliente, this.espera = const Duration(seconds: 15)})
+      : _http = cliente ?? http.Client(),
+        _clientePropio = cliente == null;
+
+  /// Al cambiar de red, las conexiones abiertas quedan colgadas: se cortan (las peticiones en
+  /// curso fallan enseguida como [SinConexion]) y las siguientes usan conexiones nuevas.
+  void reiniciarConexiones() {
+    if (!_clientePropio) return;
+    _http.close();
+    _http = http.Client();
+  }
 
   Uri _uri(String ruta, [Map<String, String>? query]) {
     final base = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;

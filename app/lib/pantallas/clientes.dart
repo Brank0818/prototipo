@@ -11,6 +11,8 @@ import 'formulario_cliente.dart';
 /// Pantalla principal, como `js/views/clients.js`.
 /// Sin búsqueda: clientes con deuda primero y «Clientes sin deuda» en acordeón.
 /// Con búsqueda: una sola lista de resultados, en orden alfabético.
+/// Encima de la lista, filtros combinables (`FiltrosDeuda`): Balones (debe balones), Dinero (debe dinero) y Más de 3 días;
+/// se suman: aparece quien cumpla cualquiera de los activos.
 class PantallaClientes extends StatefulWidget {
   const PantallaClientes({super.key});
   @override
@@ -21,6 +23,7 @@ class _PantallaClientesState extends State<PantallaClientes> {
   final _buscar = TextEditingController();
   var _consulta = '';
   var _acordeonAbierto = false;
+  var _filtros = const FiltrosDeuda();
 
   /// Antes de cambiar de pantalla se suelta el foco del buscador: así, al volver a la
   /// lista, el teclado no se abre solo.
@@ -44,13 +47,44 @@ class _PantallaClientesState extends State<PantallaClientes> {
     final pendientes = {for (final p in e.enCola) p.clienteId};
     bool sinEnviar(ClienteListado x) => x.cliente.pendiente || pendientes.contains(x.cliente.id);
 
+    // Encima de la lista: los tres filtros se reparten el ancho (se activan y desactivan por separado).
+    final filtros = Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(children: [
+        Expanded(
+          child: Ficha('Balones',
+              encoger: true,
+              seleccionada: _filtros.soloBalones,
+              alPulsar: () => setState(() => _filtros = _filtros.copiar(soloBalones: !_filtros.soloBalones))),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Ficha('Dinero',
+              encoger: true,
+              seleccionada: _filtros.soloDinero,
+              alPulsar: () => setState(() => _filtros = _filtros.copiar(soloDinero: !_filtros.soloDinero))),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Ficha('Más de ${FiltrosDeuda.diasAntiguedad} días',
+              encoger: true,
+              seleccionada: _filtros.antiguos,
+              alPulsar: () => setState(() => _filtros = _filtros.copiar(antiguos: !_filtros.antiguos))),
+        ),
+      ]),
+    );
+
     final consulta = _consulta.trim();
+    final ahora = DateTime.now();
     final List<Widget> cuerpo;
     if (consulta.isNotEmpty) {
-      final r = buscarClientes(e.clientes, consulta);
+      final r = _filtros.aplicar(buscarClientes(e.clientes, consulta), ahora);
       cuerpo = [
+        filtros,
         Seccion('Resultados', extra: Contador(r.length)),
-        if (r.isEmpty)
+        if (r.isEmpty && _filtros.activos)
+          EstadoVacio(icono: Ic.search, titulo: 'Sin resultados', mensaje: 'Ningún cliente con deuda coincide con “$consulta” y los filtros elegidos.')
+        else if (r.isEmpty)
           EstadoVacio(
             icono: Ic.search,
             titulo: 'Sin resultados',
@@ -60,9 +94,21 @@ class _PantallaClientesState extends State<PantallaClientes> {
         else
           _Rejilla([for (final x in r) _TarjetaCliente(x, sinEnviar: sinEnviar(x), alPulsar: () => _abrir(x.cliente))]),
       ];
+    } else if (_filtros.activos) {
+      // Con filtros solo cuentan los clientes con deuda: el acordeón de «sin deuda» no se muestra.
+      final r = _filtros.aplicar(agruparClientes(e.clientes).conDeuda, ahora);
+      cuerpo = [
+        filtros,
+        Seccion('Filtrados', extra: Contador(r.length)),
+        if (r.isEmpty)
+          const EstadoVacio(icono: Ic.search, titulo: 'Sin resultados', mensaje: 'Ningún cliente con deuda cumple los filtros elegidos.')
+        else
+          _Rejilla([for (final x in r) _TarjetaCliente(x, sinEnviar: sinEnviar(x), alPulsar: () => _abrir(x.cliente))]),
+      ];
     } else {
       final g = agruparClientes(e.clientes);
       cuerpo = [
+        filtros,
         Seccion('Con deuda', extra: Contador(g.conDeuda.length)),
         if (g.conDeuda.isEmpty)
           const EstadoVacio(icono: Ic.check, titulo: 'Ningún cliente con deuda', mensaje: 'Las deudas registradas aparecerán aquí.')

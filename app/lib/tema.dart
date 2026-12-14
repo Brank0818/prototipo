@@ -184,14 +184,22 @@ abstract final class Colores {
       LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_p.superficie2, _p.superficie]);
 }
 
-/// Barras del sistema acordes con la paleta.
-void ajustarBarrasDelSistema() => SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Colores.claro ? Brightness.dark : Brightness.light,
-      statusBarBrightness: Colores.claro ? Brightness.light : Brightness.dark,
-      systemNavigationBarColor: Colores.fondo,
-      systemNavigationBarIconBrightness: Colores.claro ? Brightness.dark : Brightness.light,
-    ));
+/// Barras del sistema acordes con la paleta. La app se dibuja de borde a borde y la barra de
+/// navegación de Android queda transparente, sin el velo claro que el sistema pone para dar
+/// contraste (era la franja blanca al pie de la pantalla).
+void ajustarBarrasDelSistema() {
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Colores.claro ? Brightness.dark : Brightness.light,
+    statusBarBrightness: Colores.claro ? Brightness.light : Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
+    systemStatusBarContrastEnforced: false,
+    systemNavigationBarIconBrightness: Colores.claro ? Brightness.dark : Brightness.light,
+  ));
+}
 
 /// Cambia la paleta y redibuja toda la app (los colores se leen al construir cada widget).
 void aplicarModo({required bool claro}) {

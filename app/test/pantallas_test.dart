@@ -289,7 +289,7 @@ void main() {
       await t.tap(find.text('Ajustes').last);
       await t.pumpAndSettle();
       await t.scrollUntilVisible(find.text('Cerrar sesión'), 200, scrollable: find.byType(Scrollable).last);
-      expect(find.text('Descargar reporte de deudas (PDF)'), ve ? findsOneWidget : findsNothing, reason: rol);
+      expect(find.text('Imprimir reporte de deudas'), ve ? findsOneWidget : findsNothing, reason: rol);
     }
   });
 
@@ -311,5 +311,50 @@ void main() {
     expect(PantallaFormularioCliente.desdeBusqueda('45781236').tipoInicial, 'DNI');
     expect(PantallaFormularioCliente.desdeBusqueda('20512345678').tipoInicial, 'RUC');
   });
-}
 
+  testWidgets('filtros de clientes: balones, dinero y más de 3 días se suman', (t) async {
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
+    await t.pumpAndSettle();
+    // ROSA QUISPE debe solo dinero desde hace 3 días (y unos instantes).
+    expect(find.text('ROSA QUISPE'), findsOneWidget);
+    await t.tap(find.text('Balones'));
+    await t.pumpAndSettle();
+    expect(find.text('ROSA QUISPE'), findsNothing);
+    expect(find.text('Clientes sin deuda'), findsNothing);
+    await t.tap(find.text('Dinero'));
+    await t.pumpAndSettle();
+    expect(find.text('ROSA QUISPE'), findsOneWidget);
+    await t.tap(find.text('Más de 3 días'));
+    await t.pumpAndSettle();
+    expect(find.text('ROSA QUISPE'), findsOneWidget);
+    // Los filtros se suman: con «Balones» + «Más de 3 días» aparece por la antigüedad.
+    await t.tap(find.text('Dinero'));
+    await t.pumpAndSettle();
+    expect(find.text('ROSA QUISPE'), findsOneWidget);
+    await t.tap(find.text('Balones'));
+    await t.pumpAndSettle();
+    expect(find.text('ROSA QUISPE'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('con el teclado abierto se ocultan la barra inferior y el botón de agregar', (t) async {
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
+    await t.pumpAndSettle();
+    expect(find.byType(NavegacionInferior), findsOneWidget);
+    expect(find.byType(BotonFlotante), findsOneWidget);
+    t.view.viewInsets = const FakeViewPadding(bottom: 800);
+    await t.pumpAndSettle();
+    expect(find.byType(NavegacionInferior), findsNothing);
+    expect(find.byType(BotonFlotante), findsNothing);
+    t.view.resetViewInsets();
+    await t.pumpAndSettle();
+    expect(find.byType(NavegacionInferior), findsOneWidget);
+    expect(find.byType(BotonFlotante), findsOneWidget);
+  });
+}

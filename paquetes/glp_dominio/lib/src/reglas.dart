@@ -528,6 +528,42 @@ Agrupados agruparClientes(Iterable<Cliente> clientes) {
   return Agrupados(con, sin);
 }
 
+/// Filtros de la lista de clientes (se pueden combinar). No son exclusivos: «Balones» muestra a quien
+/// debe balones aunque también deba dinero, y «Dinero» a quien debe dinero aunque también deba balones.
+/// Los filtros activos se suman: aparece quien cumpla cualquiera de ellos (p. ej. «Balones» + «Más de 3 días»
+/// muestra a quien debe balones y también a quien lleva más de 3 días con deuda). Sin deuda no pasa ninguno.
+class FiltrosDeuda {
+  /// Debe balones (de cualquier tipo), deba o no dinero.
+  final bool soloBalones;
+
+  /// Debe dinero, deba o no balones.
+  final bool soloDinero;
+
+  /// Su último movimiento tiene más de [diasAntiguedad] días.
+  final bool antiguos;
+
+  static const diasAntiguedad = 3;
+
+  const FiltrosDeuda({this.soloBalones = false, this.soloDinero = false, this.antiguos = false});
+
+  bool get activos => soloBalones || soloDinero || antiguos;
+
+  FiltrosDeuda copiar({bool? soloBalones, bool? soloDinero, bool? antiguos}) => FiltrosDeuda(
+      soloBalones: soloBalones ?? this.soloBalones, soloDinero: soloDinero ?? this.soloDinero, antiguos: antiguos ?? this.antiguos);
+
+  bool acepta(Situacion s, DateTime ahora) {
+    if (!activos) return true;
+    if (!s.conDeuda) return false;
+    final b = s.saldo;
+    final desde = s.ultimoMovimientoEn;
+    return (soloBalones && b.totalBalones > 0) ||
+        (soloDinero && b.dinero > 0) ||
+        (antiguos && desde != null && ahora.difference(desde) > const Duration(days: diasAntiguedad));
+  }
+
+  List<ClienteListado> aplicar(Iterable<ClienteListado> lista, DateTime ahora) => [for (final x in lista) if (acepta(x.situacion, ahora)) x];
+}
+
 /// Búsqueda: una sola lista alfabética.
 List<ClienteListado> buscarClientes(Iterable<Cliente> clientes, String consulta) {
   final r = [for (final c in clientes) if (coincide(c, consulta)) ClienteListado(c, situacion(c))];

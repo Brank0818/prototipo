@@ -57,7 +57,7 @@ class NavegacionInferior extends StatelessWidget {
     return Positioned(
       left: 16,
       right: 16,
-      bottom: 12 + abajo,
+      bottom: 4 + abajo,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
@@ -195,8 +195,11 @@ class Pantalla extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final abajo = MediaQuery.paddingOf(context).bottom;
-    final conNav = navegacion != null || espacioNav;
-    final relleno = pie != null ? 16.0 : (fab != null ? 184.0 : (conNav ? 112.0 : 32.0)) + abajo;
+    // Con el teclado abierto (al buscar) se ocultan la barra inferior y el botón flotante.
+    final teclado = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final conNav = !teclado && (navegacion != null || espacioNav);
+    final conFab = !teclado && fab != null;
+    final relleno = pie != null ? 16.0 : (conFab ? 184.0 : (conNav ? 112.0 : 32.0)) + abajo;
     Widget lista = LayoutBuilder(builder: (context, k) {
       final lado = math.max(16.0, (k.maxWidth - (estrecho ? 700 : 1120)) / 2);
       return ListView(
@@ -225,8 +228,8 @@ class Pantalla extends StatelessWidget {
               }),
             ),
         ]),
-        if (fab != null) Positioned(right: 16, bottom: (conNav ? 92 : 16) + abajo, child: fab!),
-        if (navegacion != null) NavegacionInferior(activa: navegacion!, alElegir: (id) => Navegacion.ir(context, id)),
+        if (conFab) Positioned(right: 16, bottom: (conNav ? 84 : 16) + abajo, child: fab!),
+        if (navegacion != null && !teclado) NavegacionInferior(activa: navegacion!, alElegir: (id) => Navegacion.ir(context, id)),
       ]),
     );
   }
@@ -1143,7 +1146,13 @@ class Ficha extends StatelessWidget {
   final String texto;
   final bool seleccionada;
   final VoidCallback alPulsar;
-  const Ficha(this.texto, {super.key, required this.seleccionada, required this.alPulsar});
+
+  /// El texto se reduce si no cabe (fichas que reparten el ancho de una fila).
+  final bool encoger;
+  const Ficha(this.texto, {super.key, required this.seleccionada, required this.alPulsar, this.encoger = false});
+
+  Widget _textoFicha() =>
+      Text(texto, maxLines: 1, style: TextStyle(fontSize: 13, height: 1.2, color: seleccionada ? Colores.acento2 : Colores.texto2));
 
   @override
   Widget build(BuildContext context) {
@@ -1162,9 +1171,9 @@ class Ficha extends StatelessWidget {
           onTap: alPulsar,
           child: Container(
             height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: EdgeInsets.symmetric(horizontal: encoger ? 8 : 14),
             alignment: Alignment.center,
-            child: Text(texto, style: TextStyle(fontSize: 13, height: 1.2, color: seleccionada ? Colores.acento2 : Colores.texto2)),
+            child: encoger ? FittedBox(fit: BoxFit.scaleDown, child: _textoFicha()) : _textoFicha(),
           ),
         ),
       ),

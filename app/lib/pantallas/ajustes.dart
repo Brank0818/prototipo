@@ -1,7 +1,7 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:glp_dominio/glp_dominio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../datos/estado.dart';
@@ -150,7 +150,8 @@ class _DialogoClaveState extends State<_DialogoClave> {
       );
 }
 
-/// Reporte PDF de clientes con deuda (solo administradores): sincroniza, lo genera y pide dónde guardarlo.
+/// Reporte PDF de clientes con deuda (solo administradores): sincroniza, lo genera y abre el diálogo de impresión
+/// de Android (desde ahí también se puede guardar como PDF).
 class _BotonReporte extends StatefulWidget {
   const _BotonReporte();
   @override
@@ -160,7 +161,7 @@ class _BotonReporte extends StatefulWidget {
 class _BotonReporteState extends State<_BotonReporte> {
   var _generando = false;
 
-  Future<void> _descargar() async {
+  Future<void> _imprimir() async {
     final e = context.read<EstadoApp>();
     setState(() => _generando = true);
     try {
@@ -180,8 +181,8 @@ class _BotonReporteState extends State<_BotonReporte> {
         sincronizado: e.ultimaSincronizacion,
         sinEnviar: e.enCola.length,
       );
-      final destino = await FilePicker.saveFile(fileName: nombreReporte(fecha), bytes: bytes, mimeType: 'application/pdf', dialogTitle: 'Guardar reporte');
-      if (destino != null && mounted) avisar(context, 'Reporte guardado');
+      // El nombre (sin «.pdf») es el del trabajo de impresión y el del archivo si se guarda como PDF.
+      await Printing.layoutPdf(onLayout: (_) => bytes, name: nombreReporte(fecha).replaceAll('.pdf', ''));
     } catch (error) {
       if (mounted) await alerta(context, titulo: 'No se pudo generar el reporte', mensaje: '$error');
     } finally {
@@ -191,5 +192,5 @@ class _BotonReporteState extends State<_BotonReporte> {
 
   @override
   Widget build(BuildContext context) =>
-      Boton.secundario('Descargar reporte de deudas (PDF)', icono: Ic.download, bloque: true, cargando: _generando, alPulsar: _descargar);
+      Boton.secundario('Imprimir reporte de deudas', icono: Ic.printer, bloque: true, cargando: _generando, alPulsar: _imprimir);
 }
