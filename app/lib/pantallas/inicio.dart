@@ -49,6 +49,8 @@ class _PantallaInicioState extends State<PantallaInicio> {
   Widget build(BuildContext context) {
     final admin = context.select<EstadoApp, bool>((e) => e.esAdmin);
     final ids = [for (final p in pestanasDe(admin: admin)) p.$1];
+    // Con el teclado abierto (al buscar) la barra inferior se oculta en vez de subir sobre él.
+    final teclado = MediaQuery.viewInsetsOf(context).bottom > 0;
     return ValueListenableBuilder(
       valueListenable: _pestana,
       builder: (context, actual, _) {
@@ -60,16 +62,19 @@ class _PantallaInicioState extends State<PantallaInicio> {
           },
           child: Scaffold(
             backgroundColor: Colores.fondo,
+            // Cada pestaña ([Pantalla]) se ajusta al teclado por su cuenta y así sabe cuándo está abierto.
+            resizeToAvoidBottomInset: false,
             body: Stack(children: [
               IndexedStack(index: ids.indexOf(activa), children: [for (final id in ids) _pantalla(id)]),
-              NavegacionInferior(
-                activa: activa,
-                alElegir: (id) {
-                  // Las pestañas siguen montadas: sin esto el buscador conservaría el foco (y el teclado).
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  _pestana.value = id;
-                },
-              ),
+              if (!teclado)
+                NavegacionInferior(
+                  activa: activa,
+                  alElegir: (id) {
+                    // Las pestañas siguen montadas: sin esto el buscador conservaría el foco (y el teclado).
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    _pestana.value = id;
+                  },
+                ),
             ]),
           ),
         );

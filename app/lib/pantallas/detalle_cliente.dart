@@ -1,6 +1,7 @@
 import 'package:glp_dominio/glp_dominio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../datos/estado.dart';
 import '../tema.dart';
@@ -9,8 +10,8 @@ import 'formulario_cliente.dart';
 import 'movimiento.dart';
 
 /// Detalle, como `js/views/detail.js`: resumen compacto de la deuda actual y deudas en
-/// acordeones con su historial. Ver datos, Editar, Desactivar y (solo administradores,
-/// cliente desactivado) Eliminar están en el menú kebab.
+/// acordeones con su historial. Llamar (si tiene teléfono), Ver datos, Editar, Desactivar y
+/// (solo administradores, cliente desactivado) Eliminar están en el menú kebab.
 /// Solo el último movimiento del cliente tiene el botón Editar (requiere conexión).
 /// Tocar o mantener pulsado un movimiento muestra lo que se debía justo después de él.
 /// Un administrador elimina una deuda saldada manteniendo pulsada su cabecera.
@@ -49,6 +50,7 @@ class PantallaDetalleCliente extends StatelessWidget {
       alRefrescar: e.sincronizar,
       menuTitulo: 'Cliente',
       menu: [
+        if (c.telefono.isNotEmpty) OpcionMenu('Llamar', Ic.phone, () => llamar(context, c.telefono)),
         OpcionMenu('Ver datos', Ic.idcard, () => mostrarDialogo<void>(context, (_) => _DialogoDatos(c))),
         OpcionMenu('Editar', Ic.pencil, () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaFormularioCliente(cliente: c)))),
         OpcionMenu(c.activo ? 'Desactivar' : 'Reactivar', Ic.power, () => _cambiarEstado(context, e, c)),
@@ -427,7 +429,16 @@ class _BotonEditar extends StatelessWidget {
   }
 }
 
-/// Datos del cliente (`.info-list` en un modal).
+/// Abre el marcador del teléfono con el número del cliente (la llamada la confirma la persona).
+Future<void> llamar(BuildContext context, String telefono) async {
+  final numero = telefono.replaceAll(RegExp(r'[^\d+]'), '');
+  final ok = await launchUrl(Uri(scheme: 'tel', path: numero)).catchError((_) => false);
+  if (!ok && context.mounted) {
+    await alerta(context, titulo: 'No se pudo llamar', mensaje: 'Este celular no tiene una app para llamar al $telefono.', icono: Ic.phone);
+  }
+}
+
+/// Datos del cliente (`.info-list` en un modal). Tocar el teléfono llama al cliente.
 class _DialogoDatos extends StatelessWidget {
   final Cliente c;
   const _DialogoDatos(this.c);
@@ -447,26 +458,36 @@ class _DialogoDatos extends StatelessWidget {
       titulo: c.nombre,
       cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final (i, (icono, etiqueta, valor)) in filas.indexed)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
-            decoration: BoxDecoration(border: i < filas.length - 1 ? Border(bottom: BorderSide(color: Colores.linea)) : null),
-            child: Row(children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(color: Colores.superficie2, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colores.linea2)),
-                child: Center(child: Icono(icono, tamano: 17, color: Colores.acento)),
-              ),
-              const SizedBox(width: 10),
-              if (!angosto) ...[
-                SizedBox(width: 100, child: Text(etiqueta, style: TextStyle(fontSize: 12.5, color: Colores.apagado))),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: icono == Ic.phone && c.telefono.isNotEmpty ? () => llamar(context, c.telefono) : null,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+              decoration: BoxDecoration(border: i < filas.length - 1 ? Border(bottom: BorderSide(color: Colores.linea)) : null),
+              child: Row(children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(color: Colores.superficie2, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colores.linea2)),
+                  child: Center(child: Icono(icono, tamano: 17, color: Colores.acento)),
+                ),
                 const SizedBox(width: 10),
-              ],
-              Expanded(child: Text(valor, style: const TextStyle(fontSize: 13.5))),
-            ]),
+                if (!angosto) ...[
+                  SizedBox(width: 100, child: Text(etiqueta, style: TextStyle(fontSize: 12.5, color: Colores.apagado))),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text(valor,
+                      style: TextStyle(fontSize: 13.5, color: icono == Ic.phone && c.telefono.isNotEmpty ? Colores.acento2 : Colores.texto)),
+                ),
+              ]),
+            ),
           ),
       ]),
-      acciones: [Boton('Cerrar', alPulsar: () => Navigator.pop(context))],
+      acciones: [
+        if (c.telefono.isNotEmpty) Boton.secundario('Llamar', icono: Ic.phone, alPulsar: () => llamar(context, c.telefono)),
+        Boton('Cerrar', alPulsar: () => Navigator.pop(context)),
+      ],
     );
   }
 }

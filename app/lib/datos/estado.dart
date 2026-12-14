@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'almacen.dart';
 import 'api.dart';
 import 'push.dart';
+import 'segundo_plano.dart';
 import 'servicios.dart';
 
 const _uuid = Uuid();
@@ -63,7 +64,15 @@ class EstadoApp extends ChangeNotifier {
   final Credenciales credenciales;
   final Notificador notificador;
   final Mensajeria mensajeria;
+  final Planificador planificador;
   final Future<String> Function() dispositivo;
+
+  /// Si falla el envío por falta de conexión y quedan operaciones propias, se reintenta
+  /// solo, cada vez más espaciado (de [_primerReintento] a [_maxReintento]). Lo activa la app abierta.
+  final bool reintentar;
+
+  /// El estado de la app abierta (lo usa la tarea de segundo plano si corre en el mismo isolate).
+  static EstadoApp? principal;
 
   EstadoApp(
       {required this.almacen,
@@ -71,6 +80,8 @@ class EstadoApp extends ChangeNotifier {
       required this.credenciales,
       required this.notificador,
       this.mensajeria = const MensajeriaNula(),
+      this.planificador = const PlanificadorNulo(),
+      this.reintentar = false,
       Future<String> Function()? dispositivo})
       : dispositivo = dispositivo ?? (() async => 'Android');
 
@@ -100,6 +111,13 @@ class EstadoApp extends ChangeNotifier {
   Timer? _reloj;
   Future<void>? _enCurso;
 
+  /// Se pidió sincronizar mientras ya había una en curso: al terminar se hace otra.
+  var _repetir = false;
+  Timer? _reintento;
+  Duration? _espera;
+  static const _primerReintento = Duration(seconds: 5);
+  static const _maxReintento = Duration(minutes: 1);
+
   List<Cliente> get clientes => _clientes.values.toList();
   Cliente? cliente(String id) => _clientes[id];
   bool get esAdmin => usuario?.esAdmin ?? false;
@@ -107,6 +125,9 @@ class EstadoApp extends ChangeNotifier {
   List<Pendiente> get enCola => pendientes.where((p) => !p.rechazada).toList();
   List<Pendiente> get rechazadas => pendientes.where((p) => p.rechazada).toList();
   List<Pendiente> enColaDe(String clienteId) => enCola.where((p) => p.clienteId == clienteId).toList();
+
+  /// Hay operaciones del usuario con sesión que aún no llegaron al servidor.
+  bool get colaPropiaPendiente => usuario != null && enCola.any((p) => p.usuarioId == usuario!.id);
 
   /// Operaciones sin enviar de otro usuario que usó este dispositivo.
   List<Pendiente> get enColaDeOtros => enCola.where((p) => p.usuarioId != usuario?.id).toList();
@@ -135,6 +156,8 @@ class EstadoApp extends ChangeNotifier {
     final ultima = await almacen.leer('ultima_sincronizacion');
     ultimaSincronizacion = ultima == null ? null : DateTime.tryParse(ultima);
     await _recargar();
+    // Por si quedó algo de una sesión anterior (la tarea se conserva aunque ya esté programada).
+    if (colaPropiaPendiente) unawaited(planificador.programarEnvio());
     notifyListeners();
   }
 
@@ -144,9 +167,18 @@ class EstadoApp extends ChangeNotifier {
     _reloj = Timer.periodic(const Duration(minutes: 1), (_) => sincronizar());
   }
 
+  /// El celular volvió a tener red: se cortan las peticiones colgadas en la red anterior
+  /// y se envía enseguida (si aún no hay salida a internet, siguen los reintentos).
+  Future<void> redRecuperada() {
+    api.reiniciarConexiones();
+    _espera = null;
+    return sincronizar();
+  }
+
   @override
   void dispose() {
     _reloj?.cancel();
+    _reintento?.cancel();
     super.dispose();
   }
 
@@ -289,6 +321,8 @@ class EstadoApp extends ChangeNotifier {
     pendientes = await almacen.pendientes();
     _reconstruir();
     notifyListeners();
+    // Si la app se cierra antes de enviarla, Android la envía al volver la conexión.
+    unawaited(planificador.programarEnvio());
   }
 
   String? _duenoDocumento(String tipo, String numero, String? excepto) {
@@ -432,7 +466,38 @@ class EstadoApp extends ChangeNotifier {
   /* ======================= Sincronización ======================= */
 
   /// Envía la cola, descarga los cambios y las notificaciones. Nunca lanza errores.
-  Future<void> sincronizar() => _enCurso ??= _sincronizar().whenComplete(() => _enCurso = null);
+  /// Si ya hay una en curso (quizá colgada en una red que se cayó), al terminar se repite.
+  Future<void> sincronizar() {
+    final enCurso = _enCurso;
+    if (enCurso != null) {
+      _repetir = true;
+      return enCurso;
+    }
+    return _enCurso = _repetirMientrasSePida().whenComplete(() => _enCurso = null);
+  }
+
+  Future<void> _repetirMientrasSePida() async {
+    do {
+      _repetir = false;
+      _reintento?.cancel();
+      await _sincronizar();
+    } while (_repetir && usuario != null);
+    _programarReintento();
+  }
+
+  /// Sin conexión con el servidor y con operaciones propias en cola: otro intento en unos segundos
+  /// (y, por si la app se cierra, la tarea de segundo plano).
+  void _programarReintento() {
+    if (!colaPropiaPendiente || enLinea) {
+      _espera = null;
+      return;
+    }
+    unawaited(planificador.programarEnvio());
+    if (!reintentar) return;
+    final espera = _espera == null ? _primerReintento : _espera! * 2;
+    _espera = espera > _maxReintento ? _maxReintento : espera;
+    _reintento = Timer(_espera!, sincronizar);
+  }
 
   Future<void> _sincronizar() async {
     final u = usuario;

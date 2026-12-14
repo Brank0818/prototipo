@@ -137,6 +137,11 @@ abstract final class Ic {
   static const moon = [Trazo('M20.5 13.5A8.5 8.5 0 1110.5 3.5a6.5 6.5 0 0010 10z')];
   static const eye = [Trazo('M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'), Circulo(12, 12, 3)];
   static const eyeOff = [Trazo('M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'), Circulo(12, 12, 3), Trazo('M4 4l16 16')];
+  static const printer = [
+    Trazo('M7 9V3.5h10V9'),
+    Trazo('M7 17.5H5.5a2 2 0 01-2-2V11a2 2 0 012-2h13a2 2 0 012 2v4.5a2 2 0 01-2 2H17'),
+    Rect24(7, 14, 10, 6.5, 1),
+  ];
   static const download = [Trazo('M12 3.5v11'), Trazo('M7.5 10.5L12 15l4.5-4.5'), Trazo('M4.5 15.5v2.5a2 2 0 002 2h11a2 2 0 002-2v-2.5')];
 }
 

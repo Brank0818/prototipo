@@ -8,6 +8,7 @@ import 'datos/almacen.dart';
 import 'datos/api.dart';
 import 'datos/estado.dart';
 import 'datos/push.dart';
+import 'datos/segundo_plano.dart';
 import 'datos/servicios.dart';
 import 'pantallas/detalle_cliente.dart';
 import 'pantallas/inicio.dart';
@@ -17,7 +18,10 @@ import 'tema.dart';
 /// Servidor por defecto. Se cambia al compilar:
 ///   flutter build apk --dart-define=GLP_SERVIDOR=https://glp.tuempresa.pe
 /// (10.0.2.2 es la computadora vista desde el emulador de Android).
-const servidorPorDefecto = String.fromEnvironment('GLP_SERVIDOR', defaultValue: 'http://10.0.2.2:8080');
+const servidorPorDefecto = String.fromEnvironment(
+  'GLP_SERVIDOR',
+  defaultValue: 'http://10.0.2.2:8080',
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,14 +29,20 @@ Future<void> main() async {
   final mensajeria = MensajeriaFcm();
   // Sin google-services.json no hay push: las notificaciones llegan al sincronizar.
   await mensajeria.preparar();
+  // Envío de la cola en segundo plano (WorkManager) cuando vuelve la conexión, aunque la app esté cerrada.
+  final planificador = PlanificadorWorkManager();
+  await planificador.preparar();
   final estado = EstadoApp(
     almacen: await AlmacenSqlite.abrir(),
     api: Api(servidorPorDefecto),
     credenciales: CredencialesSeguras(),
     notificador: notificador,
     mensajeria: mensajeria,
+    planificador: planificador,
+    reintentar: true,
     dispositivo: nombreDispositivo,
   );
+  EstadoApp.principal = estado;
   await estado.cargar(servidorPorDefecto: servidorPorDefecto);
   // Paleta guardada (oscura por defecto, como el theme-color del prototipo) y barras del sistema a juego.
   Colores.usar(claro: estado.modoClaro);
@@ -82,10 +92,12 @@ class _GlpAppState extends State<GlpApp> with WidgetsBindingObserver {
     _toques = estado.notificador.toques.listen(_abrirCliente);
     // Push con la app abierta: se sincroniza y la notificación sale por el camino de siempre (sin duplicados).
     _push = estado.mensajeria.mensajes.listen((_) => estado.sincronizar());
-    _tokens = estado.mensajeria.tokensNuevos.listen((_) => estado.tokenPushNuevo());
-    // Al recuperar la señal se envía la cola enseguida.
+    _tokens = estado.mensajeria.tokensNuevos.listen(
+      (_) => estado.tokenPushNuevo(),
+    );
+    // Al recuperar la señal se envía la cola enseguida (y se reintenta si la red aún no tiene salida).
     _red = Connectivity().onConnectivityChanged.listen((r) {
-      if (!r.contains(ConnectivityResult.none)) estado.sincronizar();
+      if (!r.contains(ConnectivityResult.none)) estado.redRecuperada();
     });
   }
 
