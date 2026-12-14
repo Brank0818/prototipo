@@ -163,6 +163,8 @@ void main() {
       final r = await e.registrarMovimiento(id, [const Detalle.dinero(deudaDinero, 8500000), const Detalle.balones(deudaBalon, '45', 3)], 'Instalación inicial de cocina');
       expect(r.enCola, isTrue);
       expect(contratoActivo(e.cliente(id)!)!.codigo, isNull);
+      // Sin conexión el registro no espera el envío: se deja terminar el intento.
+      await e.sincronizar();
     });
     await t.pumpWidget(app(e));
     await t.pumpAndSettle();
@@ -242,7 +244,11 @@ void main() {
     t.view.devicePixelRatio = 2.6;
     addTearDown(t.view.reset);
     final e = await estadoSinConexion(rolAdmin);
-    await t.runAsync(() => e.registrarMovimiento('c1', [const Detalle.dinero(pagoDinero, 12000)], ''));
+    await t.runAsync(() async {
+      await e.registrarMovimiento('c1', [const Detalle.dinero(pagoDinero, 12000)], '');
+      // Sin conexión el registro no espera el envío: se deja terminar el intento.
+      await e.sincronizar();
+    });
     await t.pumpWidget(app(e));
     await t.tap(find.text('Clientes sin deuda'));
     await t.pumpAndSettle();

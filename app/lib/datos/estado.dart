@@ -363,7 +363,8 @@ class EstadoApp extends ChangeNotifier {
   }
 
   /// Registra un movimiento (con o sin conexión). Si hay conexión espera la respuesta
-  /// del servidor para avisar enseguida si lo rechazó.
+  /// del servidor para avisar enseguida si lo rechazó; si la última sincronización
+  /// falló por falta de conexión, se envía en segundo plano y no se hace esperar.
   Future<ResultadoRegistro> registrarMovimiento(String clienteId, List<Detalle> detalles, String notas) async {
     final u = usuario;
     if (u == null) throw const Fallo('Inicia sesión para continuar.');
@@ -379,8 +380,13 @@ class EstadoApp extends ChangeNotifier {
       fecha: DateTime.now().toUtc(),
       datos: {'contrato_id': _uuid.v4(), 'detalles': [for (final d in detalles) d.toJson()], 'notas': notas.trim()},
     ));
-    // Con conexión, la respuesta llega en segundos; con mala señal no se hace esperar al usuario.
-    await sincronizar().timeout(const Duration(seconds: 5), onTimeout: () {});
+    if (enLinea) {
+      // Con conexión, la respuesta llega en segundos; con mala señal no se hace esperar más de 5.
+      await sincronizar().timeout(const Duration(seconds: 5), onTimeout: () {});
+    } else {
+      // Sin conexión, el intento de envío solo tardaría en fallar (1-2 s buscando el servidor).
+      unawaited(sincronizar());
+    }
     final p = pendientes.where((x) => x.id == id).firstOrNull;
     return ResultadoRegistro(chk, enCola: p != null && !p.rechazada, rechazo: p != null && p.rechazada ? p.motivo : null);
   }
