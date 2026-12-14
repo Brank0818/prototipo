@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -10,6 +12,20 @@ plugins {
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+// Clave para firmar la versión que se instala en los celulares: android/key.properties
+// (no se sube al repositorio; ver app/README.md). Sin ella el APK de publicación no se compila,
+// salvo que se pida a propósito uno de prueba con GLP_FIRMA_DEPURACION=1.
+val propiedadesFirma = Properties().apply {
+    val archivo = rootProject.file("key.properties")
+    if (archivo.exists()) archivo.inputStream().use { load(it) }
+}
+val conFirmaPropia = propiedadesFirma.getProperty("storeFile") != null
+val firmaDePrueba = System.getenv("GLP_FIRMA_DEPURACION") == "1"
+
+// HTTP sin cifrar: solo en depuración, o en un APK de prueba con GLP_PERMITIR_HTTP=1
+// (servidor en la red local). En producción el servidor va detrás de HTTPS.
+val permitirHttp = System.getenv("GLP_PERMITIR_HTTP") == "1"
 
 android {
     namespace = "pe.glpcontrol.glp_control"
@@ -28,6 +44,7 @@ android {
         applicationId = "pe.glpcontrol.glp_control"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
+        manifestPlaceholders["permitirHttp"] = permitirHttp.toString()
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -38,12 +55,41 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (conFirmaPropia) {
+            create("publicacion") {
+                storeFile = rootProject.file(propiedadesFirma.getProperty("storeFile"))
+                storePassword = propiedadesFirma.getProperty("storePassword")
+                keyAlias = propiedadesFirma.getProperty("keyAlias")
+                keyPassword = propiedadesFirma.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            manifestPlaceholders["permitirHttp"] = "true"
+        }
         release {
-            // Para publicar, crea tu propia clave y configúrala aquí
-            // (https://docs.flutter.dev/deployment/android#sign-the-app).
-            // Mientras tanto se firma con la clave de depuración para poder instalar el APK.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = when {
+                conFirmaPropia -> signingConfigs.getByName("publicacion")
+                firmaDePrueba -> signingConfigs.getByName("debug")
+                else -> null
+            }
+        }
+    }
+}
+
+// Sin clave propia no se compila el APK de publicación: así no se reparte por error uno
+// firmado con la clave de depuración (que no se puede actualizar con la clave definitiva).
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        if (!conFirmaPropia && !firmaDePrueba) {
+            throw GradleException(
+                "Falta android/key.properties con la clave para firmar el APK de publicación " +
+                    "(ver app/README.md, «Firmar el APK»). Para un APK de prueba firmado con la clave " +
+                    "de depuración: GLP_FIRMA_DEPURACION=1 flutter build apk --release",
+            )
         }
     }
 }

@@ -6,18 +6,58 @@ API REST que usa la app Android. Valida todas las reglas de negocio con el mismo
 
 ### Con Docker (recomendado)
 
+Primero crea `servidor/.env` (no se sube al repositorio) y pon una contraseña para la base de datos:
+
 ```bash
 cd servidor
+cp .env.ejemplo .env
+```
+
+Para **probar** (API en `http://127.0.0.1:8080`, solo en esta máquina):
+
+```bash
 docker compose up -d --build
 ```
 
-Levanta PostgreSQL 16 y la API en el puerto **8080**. El primer arranque crea las tablas y el administrador `admin` con la contraseña de `ADMIN_CLAVE` (por defecto `1234`; **cámbiala**: `ADMIN_CLAVE=otra docker compose up -d`).
+El primer arranque crea las tablas y el administrador `admin`. Si dejas `ADMIN_CLAVE` vacía, se genera una contraseña aleatoria; la ves con `docker compose logs api`. Cámbiala al entrar.
 
-Datos de demostración (los mismos clientes del prototipo y el usuario `trabajador` / `1234`), opcional:
+Datos de demostración (los mismos clientes del prototipo y el usuario `trabajador` / `1234`), **solo para pruebas**:
 
 ```bash
 docker compose run --rm api /app/sembrar
 ```
+
+Para probar desde un celular en la red local, pon `API_PUERTO=8080` en `.env` y compila la app de prueba con HTTP (ver `app/README.md`).
+
+### En producción
+
+Necesitas un dominio (por ejemplo `glp.tuempresa.pe`) que apunte a la IP del servidor y los puertos 80 y 443 abiertos. En `.env` pon `DOMINIO`, una `DB_CLAVE` larga y, si quieres, `ADMIN_CLAVE`. Luego:
+
+```bash
+docker compose --profile produccion up -d --build
+```
+
+El servicio `proxy` (Caddy) obtiene y renueva solo el certificado de Let's Encrypt, redirige HTTP a HTTPS y rechaza peticiones de más de 2 MB. La API queda accesible solo a través de él. En la app usa `https://tu-dominio`.
+
+Si ya tenías una base creada con la contraseña anterior (`glp_cambiar`), cámbiala antes de poner la nueva en `.env`:
+
+```bash
+docker compose exec db psql -U glp -d glp -c "alter user glp password 'la-nueva-clave'"
+```
+
+### Respaldos
+
+El servicio `respaldo` guarda una copia de la base cada 24 horas (y al arrancar) en `servidor/respaldos/glp-AAAA-MM-DD_HHMM.dump` y borra las de más de `RESPALDO_DIAS` días. **Copia esa carpeta fuera del servidor** (otro disco, Google Drive, etc.): si se daña la máquina, se pierde con ella.
+
+Para restaurar un respaldo en una base nueva y revisarla:
+
+```bash
+docker compose cp respaldos/glp-2026-12-14_2325.dump db:/tmp/respaldo.dump
+docker compose exec db createdb -U glp glp_restaurada
+docker compose exec db pg_restore -U glp -d glp_restaurada --no-owner /tmp/respaldo.dump
+```
+
+Para reemplazar la base en uso: detén la API (`docker compose stop api`), borra y crea `glp` con `dropdb`/`createdb`, restaura igual que arriba y vuelve a arrancar la API.
 
 ### Sin Docker
 
@@ -38,7 +78,7 @@ DATABASE_URL='postgresql://usuario:clave@localhost:5432/glp?sslmode=disable' ADM
 | `DIAS_SESION` | `30` | Días que dura una sesión sin usarse |
 | `MIGRACIONES` | `migraciones` | Carpeta con los `.sql` (se aplican solos al arrancar) |
 
-En producción pon la API detrás de HTTPS (Caddy, Nginx, Cloud Run…). La app guarda el token en el almacenamiento cifrado de Android, pero sin HTTPS viajaría en claro.
+Sin Docker, en producción pon la API detrás de HTTPS (Caddy, Nginx, Cloud Run…) y no abras su puerto a internet: la versión de publicación de la app solo acepta `https://`.
 
 ## Pruebas
 

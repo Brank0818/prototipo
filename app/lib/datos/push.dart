@@ -6,7 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 import 'almacen.dart';
-import 'estado.dart';
+import 'notificaciones.dart';
 import 'servicios.dart';
 
 /// Push con Firebase Cloud Messaging. El servidor envía mensajes solo de datos

@@ -3,11 +3,11 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- usesCleartextTraffic permite probar contra un servidor http:// en la red local.
-         En producción usa https:// y pon este valor en false. -->
+    <!-- HTTP sin cifrar (servidor http:// en la red local): solo en depuración o con
+         GLP_PERMITIR_HTTP=1 al compilar (ver build.gradle.kts). En producción, solo https://. -->
     <application
         android:label="GLP Control"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="${permitirHttp}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

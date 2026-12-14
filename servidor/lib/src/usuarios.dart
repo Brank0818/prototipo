@@ -28,7 +28,9 @@ class ServicioUsuarios {
     });
   }
 
-  Future<List<Map<String, Object?>>> listar() async {
+  /// Usuarios no eliminados con sus sesiones abiertas (solo administradores).
+  Future<List<Map<String, Object?>>> listar(Actor actor) async {
+    actor.exigirAdmin();
     final filas = await bd.pool.execute(
       'select u.id, u.usuario, u.nombre, u.rol, u.activo, u.creado_en, '
       'count(s.id) filter (where s.cerrada_en is null and s.expira_en > now()) as sesiones, max(s.ultimo_uso) as ultimo_uso '
