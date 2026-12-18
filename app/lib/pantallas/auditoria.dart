@@ -26,8 +26,9 @@ const _tiposTrabajador = {'', 'movimiento', 'contrato'};
 /// Código de deuda al inicio de la descripción («DE-0001 · ROSA QUISPE»).
 final _codigo = RegExp(r'^(DE-\d+) · (.*)$', dotAll: true);
 
-/// Historial de auditoría, como `js/views/audit.js` (solo con conexión). Los administradores
-/// ven todo; los trabajadores, solo movimientos y deudas.
+/// Historial de auditoría, como `js/views/audit.js`. Los administradores ven todo; los
+/// trabajadores, solo movimientos y deudas. Lo descargado se guarda en el celular
+/// (`EstadoApp.guardarAuditoria`): sin conexión se muestra esa copia, filtrada aquí.
 class PantallaAuditoria extends StatefulWidget {
   const PantallaAuditoria({super.key});
   @override
@@ -42,6 +43,9 @@ class _PantallaAuditoriaState extends State<PantallaAuditoria> {
   var _hayMas = false;
   var _cargando = false;
   String? _error;
+
+  /// Sin conexión: se muestran los registros guardados en el celular.
+  var _sinConexion = false;
 
   @override
   void initState() {
@@ -68,16 +72,45 @@ class _PantallaAuditoriaState extends State<PantallaAuditoria> {
             if (mas && _registros.isNotEmpty) 'antes': '${_registros.last['id']}',
           }));
       final nuevos = [for (final x in r['registros'] as List) (x as Map).cast<String, dynamic>()];
+      await e.guardarAuditoria(nuevos);
       if (!mounted) return;
       setState(() {
         _registros = mas ? [..._registros, ...nuevos] : nuevos;
         _hayMas = r['hay_mas'] == true;
+        _sinConexion = false;
       });
     } on Fallo catch (f) {
-      if (mounted) setState(() => _error = f.mensaje);
+      if (f.mensaje == falloSinConexion.mensaje) {
+        await _mostrarGuardados(e, mas: mas);
+      } else if (mounted) {
+        setState(() => _error = f.mensaje);
+      }
     } finally {
       if (mounted) setState(() => _cargando = false);
     }
+  }
+
+  /// Sin conexión: los registros guardados que coinciden con el tipo y la búsqueda (como el servidor).
+  Future<void> _mostrarGuardados(EstadoApp e, {required bool mas}) async {
+    final guardados = await e.auditoriaGuardada();
+    if (!mounted) return;
+    if (guardados.isEmpty) {
+      setState(() => _error = falloSinConexion.mensaje);
+      return;
+    }
+    final q = _buscar.text.trim().toLowerCase();
+    setState(() {
+      _sinConexion = true;
+      _hayMas = false;
+      // «Ver más» sin conexión: se queda lo que ya se ve.
+      if (mas) return;
+      _registros = [
+        for (final a in guardados)
+          if ((_tipo.isEmpty || a['tipo'] == _tipo) &&
+              (q.isEmpty || '${a['accion']} ${a['descripcion']} ${a['usuario_nombre']}'.toLowerCase().contains(q)))
+            a,
+      ];
+    });
   }
 
   /// La web filtra al escribir: aquí se espera un momento para no consultar al servidor por cada letra.
@@ -135,13 +168,31 @@ class _PantallaAuditoriaState extends State<PantallaAuditoria> {
       contenido = EstadoVacio(
         icono: sinRed ? Ic.cloudOff : Ic.alert,
         titulo: sinRed ? 'La auditoría necesita conexión' : 'No se pudo cargar',
-        mensaje: _error!,
+        mensaje: sinRed ? 'Todavía no hay registros guardados en el celular: ábrela una vez con conexión para poder verlos después sin señal.' : _error!,
         accion: Boton.secundario('Reintentar', icono: Ic.refresh, alPulsar: _cargar),
       );
     } else if (_registros.isEmpty && !_cargando) {
-      contenido = const EstadoVacio(icono: Ic.audit, titulo: 'Sin registros', mensaje: 'No hay acciones que coincidan con la búsqueda.');
+      contenido = EstadoVacio(
+        icono: _sinConexion ? Ic.cloudOff : Ic.audit,
+        titulo: 'Sin registros',
+        mensaje: _sinConexion
+            ? 'Sin conexión: ninguno de los registros guardados en el celular coincide con la búsqueda.'
+            : 'No hay acciones que coincidan con la búsqueda.',
+      );
     } else {
       contenido = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_sinConexion)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              Icono(Ic.cloudOff, tamano: 14, color: Colores.apagado),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text('Sin conexión · registros guardados en el celular',
+                    style: TextStyle(fontSize: 12, color: Colores.apagado)),
+              ),
+            ]),
+          ),
         Padding(
           padding: const EdgeInsets.only(bottom: 2),
           child: Text(_hayMas ? 'Mostrando ${plural(_registros.length, 'registro', 'registros')}' : plural(_registros.length, 'registro', 'registros'),

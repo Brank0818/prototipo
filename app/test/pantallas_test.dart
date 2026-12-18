@@ -55,6 +55,32 @@ void main() {
     expect(find.text('Auditoría'), findsOneWidget);
   });
 
+  testWidgets('sin conexión, la auditoría muestra los registros guardados y filtra aquí', (t) async {
+    final e = await estadoSinConexion(rolAdmin);
+    final hoy = DateTime.now().toUtc().toIso8601String();
+    await e.guardarAuditoria([
+      {'id': 7, 'fecha': hoy, 'tipo': 'movimiento', 'accion': 'Pago registrado', 'descripcion': 'DE-0001 · ROSA QUISPE', 'usuario_nombre': 'Lucía Paredes', 'cliente_id': 'c1'},
+      {'id': 5, 'fecha': hoy, 'tipo': 'cliente', 'accion': 'Cliente creado', 'descripcion': 'JUAN PÉREZ', 'usuario_nombre': 'Admin', 'cliente_id': null},
+    ]);
+    await t.pumpWidget(app(e));
+    await t.tap(find.text('Auditoría'));
+    await t.pumpAndSettle();
+    expect(find.text('Sin conexión · registros guardados en el celular'), findsOneWidget);
+    expect(find.text('Pago registrado'), findsOneWidget);
+    expect(find.text('Cliente creado'), findsOneWidget);
+    await t.tap(find.descendant(of: find.byType(FilaFichas), matching: find.text('Clientes')));
+    await t.pumpAndSettle();
+    expect(find.text('Pago registrado'), findsNothing);
+    expect(find.text('Cliente creado'), findsOneWidget);
+  });
+
+  testWidgets('sin conexión y sin nada guardado, la auditoría pide conexión', (t) async {
+    await t.pumpWidget(app(await estadoSinConexion(rolAdmin)));
+    await t.tap(find.text('Auditoría'));
+    await t.pumpAndSettle();
+    expect(find.text('La auditoría necesita conexión'), findsOneWidget);
+  });
+
   testWidgets('registrar un pago sin conexión queda en el celular y actualiza el saldo', (t) async {
     t.view.physicalSize = const Size(1080, 2400);
     t.view.devicePixelRatio = 2.6;

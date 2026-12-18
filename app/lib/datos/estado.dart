@@ -210,6 +210,8 @@ class EstadoApp extends ChangeNotifier {
       await almacen.escribir('ultima_notificada', null);
       await almacen.escribir('auditoria_vista', null);
     }
+    // La copia de auditoría depende de lo que el servidor deja ver a cada usuario.
+    await almacen.escribir(_claveCopiaAuditoria, null);
     servidor = nuevoServidor;
     await almacen.escribir('servidor', servidor);
     usuario = Usuario.fromJson((r['usuario'] as Map).cast());
@@ -237,6 +239,7 @@ class EstadoApp extends ChangeNotifier {
     await credenciales.guardar(null);
     await almacen.escribir('usuario', null);
     await almacen.escribir('auditoria_vista', null);
+    await almacen.escribir(_claveCopiaAuditoria, null);
     auditoriaNuevos = 0;
     notifyListeners();
   }
@@ -266,6 +269,36 @@ class EstadoApp extends ChangeNotifier {
       }
       throw Fallo(e.mensaje, e.errores);
     }
+  }
+
+  /* ======================= Copia de la auditoría ======================= */
+
+  static const _claveCopiaAuditoria = 'auditoria_copia';
+
+  /// Cuántos registros de auditoría (los más recientes) se guardan en el celular.
+  static const maxCopiaAuditoria = 500;
+
+  /// Registros de auditoría ya descargados en esta sesión, del más nuevo al más viejo,
+  /// para poder consultarlos sin conexión. Se borran al cerrar o iniciar sesión.
+  Future<List<Map<String, dynamic>>> auditoriaGuardada() async {
+    final texto = await almacen.leer(_claveCopiaAuditoria);
+    if (texto == null) return [];
+    try {
+      return [for (final x in jsonDecode(texto) as List) (x as Map).cast<String, dynamic>()];
+    } on FormatException {
+      return [];
+    }
+  }
+
+  /// Añade [registros] (recién llegados del servidor) a la copia local.
+  Future<void> guardarAuditoria(List<Map<String, dynamic>> registros) async {
+    if (registros.isEmpty) return;
+    final porId = {for (final r in await auditoriaGuardada()) r['id']: r};
+    for (final r in registros) {
+      porId[r['id']] = r;
+    }
+    final lista = porId.values.toList()..sort((a, b) => (b['id'] as num).compareTo(a['id'] as num));
+    await almacen.escribir(_claveCopiaAuditoria, jsonEncode(lista.take(maxCopiaAuditoria).toList()));
   }
 
   /* ======================= Datos locales ======================= */
