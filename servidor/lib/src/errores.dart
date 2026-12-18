@@ -44,3 +44,8 @@ String texto(Map<String, Object?> j, String clave) {
   final v = j[clave];
   return v is String ? v : '';
 }
+
+final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+
+/// Id con formato UUID (los que llegan en la ruta o en el cuerpo de una petición).
+bool esUuid(Object? v) => v is String && _uuid.hasMatch(v);

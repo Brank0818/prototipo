@@ -1,2 +1,6 @@
 .dart_tool/
 build/
+# Contraseñas y dominio del servidor (ver .env.ejemplo).
+.env
+# Copias de la base de datos.
+respaldos/

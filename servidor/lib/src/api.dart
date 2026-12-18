@@ -1,34 +1,52 @@
 import 'package:glp_dominio/glp_dominio.dart';
-import 'package:postgres/postgres.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
+import 'auditoria.dart';
 import 'avisos.dart';
 import 'bd.dart';
 import 'clientes.dart';
 import 'config.dart';
 import 'errores.dart';
+import 'operaciones.dart';
 import 'sesiones.dart';
 import 'usuarios.dart';
 
-/// Rutas de la API REST.
+/// Rutas de la API REST: traduce HTTP ↔ servicios. Las reglas y el SQL viven en los servicios.
 ///
 /// Públicas: GET /salud, POST /auth/login. El resto exige `Authorization: Bearer <token>`.
 /// Las operaciones que se pueden hacer sin conexión (alta de clientes y registro de
 /// movimientos) solo entran por POST /sync/operaciones; las modificaciones exigen conexión.
 class Api {
-  final BaseDatos bd;
-  final Config config;
   final Sesiones sesiones;
   final ServicioClientes clientes;
   final ServicioUsuarios usuarios;
   final ServicioAvisos avisos;
+  final ServicioAuditoria auditoria;
+  final ServicioOperaciones operaciones;
 
-  Api(this.bd, this.config)
-      : sesiones = Sesiones(bd, config),
-        clientes = ServicioClientes(bd),
-        usuarios = ServicioUsuarios(bd),
-        avisos = ServicioAvisos(bd, ServicioClientes(bd));
+  /// Recibe los servicios ya creados (en las pruebas se pueden sustituir).
+  Api.con({
+    required this.sesiones,
+    required this.clientes,
+    required this.usuarios,
+    required this.avisos,
+    required this.auditoria,
+    required this.operaciones,
+  });
+
+  /// Crea los servicios sobre la misma base de datos.
+  factory Api(BaseDatos bd, Config config) {
+    final clientes = ServicioClientes(bd);
+    return Api.con(
+      sesiones: Sesiones(bd, config),
+      clientes: clientes,
+      usuarios: ServicioUsuarios(bd),
+      avisos: ServicioAvisos(bd, clientes),
+      auditoria: ServicioAuditoria(bd),
+      operaciones: ServicioOperaciones(bd),
+    );
+  }
 
   Handler get handler {
     final r = Router(notFoundHandler: (_) => const ErrorApi.noEncontrado('Ruta no encontrada.').respuesta());
@@ -84,8 +102,7 @@ class Api {
 
     /* ---------- Solo con conexión ---------- */
     r.get('/clientes/<id>', (Request req, String id) async {
-      final c = await bd.pool.runTx(settings: ServicioClientes.lectura, (s) => clientes.cargarUno(s, id));
-      return json({'cliente': c.toJson()});
+      return json({'cliente': (await clientes.obtener(id)).toJson()});
     });
     r.put('/clientes/<id>', (Request req, String id) async {
       final c = await clientes.editarCliente(req.actor, id, DatosCliente.fromJson(await leerJson(req)));
@@ -114,87 +131,24 @@ class Api {
     /* ---------- Auditoría (administradores: todo; trabajadores: movimientos y deudas) ---------- */
     r.get('/auditoria', (Request req) async {
       final q = req.url.queryParameters;
-      final tipo = q['tipo'] ?? '';
-      final busqueda = (q['q'] ?? '').trim();
-      final antes = int.tryParse(q['antes'] ?? '');
-      final limite = (int.tryParse(q['limite'] ?? '') ?? 60).clamp(1, 200);
-      final filas = await bd.pool.execute(
-        Sql.named('select id, fecha, tipo, accion, descripcion, usuario_nombre, usuario, cliente_id, datos from auditoria '
-            "where (@tipo = '' or tipo = @tipo) and (@antes:int8 is null or id < @antes:int8) "
-            "and (@admin:boolean or tipo in ('movimiento', 'contrato')) "
-            "and (@q = '' or (accion || ' ' || descripcion || ' ' || usuario_nombre) ilike '%' || @q || '%') "
-            'order by id desc limit @l:int4'),
-        parameters: {'admin': req.actor.esAdmin, 'tipo': tipo, 'antes': antes, 'q': busqueda.replaceAll(RegExp(r'[%_\\]'), ''), 'l': limite + 1},
-      );
-      final lista = [
-        for (final r in filas.take(limite))
-          () {
-            final f = r.toColumnMap();
-            return {...f, 'fecha': (f['fecha'] as DateTime).toIso8601String()};
-          }(),
-      ];
-      return json({'registros': lista, 'hay_mas': filas.length > limite});
+      final r = await auditoria.listar(req.actor,
+          tipo: q['tipo'] ?? '',
+          busqueda: q['q'] ?? '',
+          antes: int.tryParse(q['antes'] ?? ''),
+          limite: (int.tryParse(q['limite'] ?? '') ?? 60).clamp(1, 200));
+      return json({'registros': r.registros, 'hay_mas': r.hayMas});
     });
 
     // Contador de la pestaña Auditoría: registros visibles de otros usuarios posteriores a [desde].
     r.get('/auditoria/nuevos', (Request req) async {
-      final desde = int.tryParse(req.url.queryParameters['desde'] ?? '');
-      final f = (await bd.pool.execute(
-        Sql.named('select count(*) filter (where @d:int8 is not null and id > @d:int8 and usuario_id is distinct from @u:uuid) as nuevos, '
-            'coalesce(max(id), 0) as ultimo from auditoria '
-            "where (@admin:boolean or tipo in ('movimiento', 'contrato'))"),
-        parameters: {'d': desde, 'u': req.actor.id, 'admin': req.actor.esAdmin},
-      ))
-          .first
-          .toColumnMap();
-      return json({'nuevos': f['nuevos'], 'ultimo': f['ultimo']});
+      final r = await auditoria.nuevos(req.actor, int.tryParse(req.url.queryParameters['desde'] ?? ''));
+      return json({'nuevos': r.nuevos, 'ultimo': r.ultimo});
     });
 
     /* ---------- Operaciones rechazadas al sincronizar ---------- */
-    r.get('/operaciones/revision', (Request req) async {
-      final actor = req.actor;
-      final filas = await bd.pool.execute(
-        Sql.named('select o.id, o.tipo, o.cliente_id, o.datos, o.fecha_dispositivo, o.recibida_en, o.estado, o.motivo, o.aviso, '
-            'o.resuelta_en, o.nota_resolucion, u.nombre as usuario_nombre, c.nombre as cliente_nombre, r.nombre as resuelta_por '
-            'from operaciones o join usuarios u on u.id = o.usuario_id left join clientes c on c.id = o.cliente_id '
-            'left join usuarios r on r.id = o.resuelta_por '
-            "where (o.estado = 'rechazada' or o.aviso is not null) and (@admin:boolean or o.usuario_id = @u:uuid) "
-            'order by (o.resuelta_en is null) desc, o.recibida_en desc limit 200'),
-        parameters: {'admin': actor.esAdmin, 'u': actor.id},
-      );
-      return json({
-        'operaciones': [
-          for (final r in filas)
-            () {
-              final f = r.toColumnMap();
-              String? iso(Object? d) => (d as DateTime?)?.toIso8601String();
-              return {
-                ...f,
-                'fecha_dispositivo': iso(f['fecha_dispositivo']),
-                'recibida_en': iso(f['recibida_en']),
-                'resuelta_en': iso(f['resuelta_en']),
-              };
-            }(),
-        ],
-      });
-    });
+    r.get('/operaciones/revision', (Request req) async => json({'operaciones': await operaciones.paraRevision(req.actor)}));
     r.post('/operaciones/<id>/resolver', (Request req, String id) async {
-      req.actor.exigirAdmin();
-      if (!esUuid(id)) throw const ErrorApi.noEncontrado('La operación no existe.');
-      final nota = texto(await leerJson(req), 'nota').trim();
-      await bd.pool.runTx((tx) async {
-        final r = await tx.execute(
-          Sql.named('update operaciones set resuelta_en = now(), resuelta_por = @u:uuid, nota_resolucion = @n '
-              'where id = @id:uuid and resuelta_en is null returning tipo, cliente_id'),
-          parameters: {'u': req.actor.id, 'n': nota, 'id': id},
-        );
-        if (r.isEmpty) throw const ErrorApi.noEncontrado('La operación no existe o ya estaba revisada.');
-        await auditar(tx,
-            tipo: 'sincronizacion',
-            accion: 'Operación revisada',
-            descripcion: nota.isEmpty ? 'Marcada como revisada' : nota,
-            usuario: req.actor);
-      });
+      await operaciones.resolver(req.actor, id, texto(await leerJson(req), 'nota'));
       return json({'ok': true});
     });
 
@@ -208,10 +162,7 @@ class Api {
     });
 
     /* ---------- Usuarios (solo administradores) ---------- */
-    r.get('/usuarios', (Request req) async {
-      req.actor.exigirAdmin();
-      return json({'usuarios': await usuarios.listar()});
-    });
+    r.get('/usuarios', (Request req) async => json({'usuarios': await usuarios.listar(req.actor)}));
     r.post('/usuarios', (Request req) async {
       final u = await usuarios.crear(req.actor, await leerJson(req));
       return json({'usuario': u.toJson()}, estado: 201);

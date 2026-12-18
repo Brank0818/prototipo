@@ -9,10 +9,16 @@ Control de las deudas de dinero y de balones (5 kg, 10 kg y 45 kg) de los client
 | `paquetes/glp_dominio/` | Reglas de negocio en Dart, compartidas por la app y el servidor |
 | `index.html`, `css/`, `js/` | Prototipo web original (solo navegador) |
 
-## Puesta en marcha rápida
+## Puesta en marcha rápida (pruebas)
 
 ```bash
 cd servidor
+cp .env.ejemplo .env
+```
+
+Pon una contraseña en `DB_CLAVE` y `API_PUERTO=8080` en `servidor/.env`, y luego:
+
+```bash
 docker compose up -d --build
 ```
 
@@ -22,10 +28,12 @@ docker compose run --rm api /app/sembrar
 
 ```bash
 cd app
-flutter build apk --release --dart-define=GLP_SERVIDOR=http://IP-DE-TU-SERVIDOR:8080
+GLP_FIRMA_DEPURACION=1 GLP_PERMITIR_HTTP=1 flutter build apk --release --dart-define=GLP_SERVIDOR=http://IP-DE-TU-SERVIDOR:8080
 ```
 
-Instala `app/build/app/outputs/flutter-apk/app-release.apk` en el celular y entra con `admin` / `1234` (administrador) o `trabajador` / `1234` (datos de demostración).
+Instala `app/build/app/outputs/flutter-apk/app-release.apk` en el celular y entra con `admin` (la contraseña de `ADMIN_CLAVE`, o la que muestra `docker compose logs api`) o `trabajador` / `1234` (datos de demostración).
+
+Para producción (HTTPS, clave de firma propia, respaldos) sigue [`servidor/README.md`](servidor/README.md) y [`app/README.md`](app/README.md).
 
 ### Reglas de la versión Android
 
