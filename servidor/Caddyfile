@@ -1,0 +1,17 @@
+# HTTPS delante de la API (servicio proxy de docker-compose.yml, perfil produccion).
+# DOMINIO viene de servidor/.env; Caddy obtiene y renueva el certificado solo.
+{$DOMINIO} {
+	encode gzip
+
+	# La cola más grande que envía un celular son 100 operaciones: 2 MB sobra.
+	request_body {
+		max_size 2MB
+	}
+
+	reverse_proxy api:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

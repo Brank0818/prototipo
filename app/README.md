@@ -14,7 +14,39 @@ flutter build apk --release --dart-define=GLP_SERVIDOR=https://glp.tuempresa.pe
 
 El APK queda en `build/app/outputs/flutter-apk/app-release.apk`. `GLP_SERVIDOR` es solo el valor por defecto: en la pantalla de inicio de sesión se puede cambiar con el botón «Servidor». Sin `--dart-define` apunta a `http://10.0.2.2:8080`, que es tu computadora vista desde el emulador.
 
-Para probar en un celular real contra tu computadora, usa su IP en la red local (por ejemplo `http://192.168.1.20:8080`). Para publicar, configura tu propia clave de firma en `android/app/build.gradle.kts` y quita `usesCleartextTraffic` del `AndroidManifest.xml` (exige HTTPS).
+La versión de publicación **solo se conecta por HTTPS** y **exige tu propia clave de firma** (sin ella no compila).
+
+### Firmar el APK
+
+Una sola vez, crea la clave (te pedirá contraseñas):
+
+```bash
+keytool -genkeypair -v -keystore ~/glp-publicacion.jks -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias glp
+```
+
+Y crea `app/android/key.properties` (está en `.gitignore`, no se sube):
+
+```properties
+storeFile=/home/tu-usuario/glp-publicacion.jks
+storePassword=la-contraseña-del-almacén
+keyAlias=glp
+keyPassword=la-contraseña-de-la-clave
+```
+
+**Guarda una copia del `.jks` y de sus contraseñas fuera de la computadora.** Android solo instala una actualización si está firmada con la misma clave: si la pierdes, habrá que desinstalar la app en cada celular (y se perdería lo que no se haya enviado).
+
+### Probar sin HTTPS
+
+Contra tu computadora en la red local (por ejemplo `http://192.168.1.20:8080`, con `API_PUERTO=8080` en `servidor/.env`):
+
+- `flutter run` (depuración) permite HTTP.
+- Un APK de prueba que permita HTTP y se firme con la clave de depuración:
+
+```bash
+GLP_FIRMA_DEPURACION=1 GLP_PERMITIR_HTTP=1 flutter build apk --release --dart-define=GLP_SERVIDOR=http://192.168.1.20:8080
+```
+
+No repartas ese APK: no se podrá actualizar con el definitivo.
 
 ## Cómo funciona sin conexión
 
@@ -59,12 +91,20 @@ La segunda necesita un servidor recién cargado con los datos de demostración (
 ## Estructura
 
 ```
-lib/main.dart                 Arranque, sincronización periódica y al volver la red
-lib/tema.dart                 Colores del prototipo (oscuro con acento lavanda)
-lib/datos/estado.dart         Sesión, cola sin conexión, sincronización y notificaciones
-lib/datos/almacen.dart        SQLite (sqflite)
-lib/datos/api.dart            Cliente HTTP
-lib/datos/servicios.dart      Token cifrado, notificaciones de Android, nombre del dispositivo
-lib/pantallas/                Una pantalla por archivo
-lib/widgets/comunes.dart      Etiquetas, estados vacíos, barra de sincronización, diálogos
+lib/main.dart                     Arranque, sincronización periódica y al volver la red
+lib/tema.dart                     Colores del prototipo (claro y oscuro)
+lib/datos/estado.dart             EstadoApp: sesión, acciones sobre clientes y cuándo sincronizar
+lib/datos/vista_local.dart        Copia del servidor + cola sin enviar (función pura)
+lib/datos/intercambio.dart        Enviar la cola y descargar cambios
+lib/datos/notificaciones.dart     Descargar y mostrar notificaciones
+lib/datos/contador_auditoria.dart Contador de la pestaña Auditoría
+lib/datos/registro_push.dart      Token de Firebase en el servidor
+lib/datos/push.dart               Firebase Cloud Messaging
+lib/datos/segundo_plano.dart      Envío de la cola con la app cerrada (WorkManager)
+lib/datos/almacen.dart            SQLite (sqflite)
+lib/datos/api.dart                Cliente HTTP
+lib/datos/servicios.dart          Token cifrado, notificaciones de Android, nombre del dispositivo
+lib/datos/reporte.dart            PDF de deudas
+lib/pantallas/                    Una pantalla por archivo
+lib/widgets/comunes.dart          Componentes compartidos, un archivo por tema en widgets/comunes/
 ```

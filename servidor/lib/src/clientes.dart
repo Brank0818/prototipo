@@ -22,9 +22,6 @@ String nuevoUuid() {
   return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
 }
 
-final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
-bool esUuid(Object? v) => v is String && _uuid.hasMatch(v);
-
 /// Fecha enviada por el dispositivo: nunca en el futuro (tolera 5 minutos de desfase de reloj).
 DateTime fechaOperacion(Object? v) {
   final ahora = DateTime.now().toUtc();
@@ -123,6 +120,9 @@ class ServicioClientes {
     if (r.isEmpty) throw const ErrorApi.noEncontrado('El cliente no existe.');
     return r.first;
   }
+
+  /// Un cliente completo, leído en una transacción de solo lectura.
+  Future<Cliente> obtener(String id) => bd.pool.runTx(settings: lectura, (s) => cargarUno(s, id));
 
   /// Clientes que cambiaron después de la versión [desde] (sincronización incremental).
   Future<({List<Cliente> clientes, List<String> eliminados, int cursor, bool hayMas})> cambiosDesde(int desde, int limite) async {

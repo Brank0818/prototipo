@@ -1,6 +1,11 @@
-# PostgreSQL + API de GLP Control.
-#   docker compose up -d --build                       (desde la carpeta servidor/)
-#   docker compose run --rm api /app/sembrar           (datos de demostración, opcional)
+# PostgreSQL + API de GLP Control (+ HTTPS y respaldos).
+#
+#   cp .env.ejemplo .env                               (y cambia las contraseñas)
+#   docker compose up -d --build                       pruebas: API en http://127.0.0.1:8080
+#   docker compose --profile produccion up -d --build  producción: HTTPS en https://$DOMINIO
+#   docker compose run --rm api /app/sembrar           datos de demostración (solo pruebas)
+#
+# Las variables se leen de servidor/.env (no se sube al repositorio).
 services:
   db:
     image: postgres:16
@@ -10,7 +15,7 @@ services:
     environment:
       POSTGRES_DB: glp
       POSTGRES_USER: glp
-      POSTGRES_PASSWORD: ${DB_CLAVE:-glp_cambiar}
+      POSTGRES_PASSWORD: ${DB_CLAVE:?Falta DB_CLAVE en servidor/.env (copia .env.ejemplo)}
     volumes:
       - datos:/var/lib/postgresql/data
     healthcheck:
@@ -27,10 +32,11 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://glp:${DB_CLAVE:-glp_cambiar}@db:5432/glp?sslmode=disable
-      ADMIN_USUARIO: admin
-      ADMIN_CLAVE: ${ADMIN_CLAVE:-1234}
-      ADMIN_NOMBRE: Carlos Ramírez
+      DATABASE_URL: postgresql://glp:${DB_CLAVE}@db:5432/glp?sslmode=disable
+      ADMIN_USUARIO: ${ADMIN_USUARIO:-admin}
+      # Vacía: el servidor genera una contraseña aleatoria y la muestra en el registro (docker compose logs api).
+      ADMIN_CLAVE: ${ADMIN_CLAVE:-}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Administrador}
       DIAS_DEUDA_ANTIGUA: 30
       # Push con Firebase Cloud Messaging: guarda la clave de la cuenta de servicio
       # (consola de Firebase → Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada)
@@ -39,7 +45,60 @@ services:
     volumes:
       - ./secretos:/app/secretos:ro
     ports:
-      - "8080:8080"
+      # Solo en esta máquina: desde fuera se entra por HTTPS (servicio proxy).
+      # Para probar desde un celular en la red local sin HTTPS: API_PUERTO=8080 en .env.
+      - "${API_PUERTO:-127.0.0.1:8080}:8080"
+
+  # HTTPS con certificado automático de Let's Encrypt. Necesita un dominio que apunte a
+  # este servidor y los puertos 80 y 443 abiertos.
+  proxy:
+    image: caddy:2.10
+    profiles: [produccion]
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: ${DOMINIO:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data
+      - caddy_config:/config
+
+  # Copia diaria de la base en servidor/respaldos (se conservan RESPALDO_DIAS días).
+  # Copia esa carpeta fuera de este servidor (otro disco, la nube): si se pierde la máquina, se pierden también.
+  respaldo:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: glp
+      PGDATABASE: glp
+      PGPASSWORD: ${DB_CLAVE}
+      DIAS: ${RESPALDO_DIAS:-14}
+    volumes:
+      - ./respaldos:/respaldos
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          archivo=/respaldos/glp-$$(date +%Y-%m-%d_%H%M).dump
+          if pg_dump -Fc -f "$$archivo.tmp"; then
+            mv "$$archivo.tmp" "$$archivo" && echo "Respaldo creado: $$archivo"
+          else
+            rm -f "$$archivo.tmp"; echo "Falló el respaldo de la base de datos" >&2
+          fi
+          find /respaldos -name 'glp-*.dump' -mtime +$$DIAS -delete
+          sleep 86400
+        done
 
 volumes:
   datos:
+  caddy_datos:
+  caddy_config:
