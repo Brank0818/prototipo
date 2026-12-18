@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,12 +14,16 @@ import 'package:glp_control/pantallas/login.dart';
 import 'package:glp_control/tema.dart';
 import 'package:glp_control/widgets/comunes.dart';
 import 'package:glp_dominio/glp_dominio.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 /// App con sesión iniciada, sin conexión y un cliente con deuda.
-Future<EstadoApp> estadoSinConexion(String rol) async {
+const utf8Json = {'content-type': 'application/json; charset=utf-8'};
+
+/// Con [servidor], las peticiones van a ese cliente HTTP falso en vez de fallar por falta de red.
+Future<EstadoApp> estadoSinConexion(String rol, {http.Client? servidor}) async {
   final almacen = AlmacenMemoria();
   final usuario = Usuario(id: 'u1', usuario: 'lucia', nombre: 'Lucía Paredes', rol: rol);
   await almacen.escribir('usuario', '{"id":"u1","usuario":"lucia","nombre":"Lucía Paredes","rol":"$rol","activo":true}');
@@ -31,7 +36,7 @@ Future<EstadoApp> estadoSinConexion(String rol) async {
   await almacen.guardarClientes([cliente.toJson()]);
   final credenciales = CredencialesMemoria()..valor = 'token';
   final sinRed = MockClient((_) => throw const SocketException('sin red'));
-  final e = EstadoApp(almacen: almacen, api: Api('http://servidor', cliente: sinRed), credenciales: credenciales, notificador: NotificadorMemoria());
+  final e = EstadoApp(almacen: almacen, api: Api('http://servidor', cliente: servidor ?? sinRed), credenciales: credenciales, notificador: NotificadorMemoria());
   await e.cargar(servidorPorDefecto: 'http://servidor');
   return e;
 }
@@ -54,6 +59,136 @@ void main() {
   testWidgets('el administrador sí ve la auditoría', (t) async {
     await t.pumpWidget(app(await estadoSinConexion(rolAdmin)));
     expect(find.text('Auditoría'), findsOneWidget);
+  });
+
+  testWidgets('el check de los clientes sin deuda va pegado a la derecha', (t) async {
+    final e = await estadoSinConexion(rolAdmin);
+    await e.almacen.guardarClientes([Cliente(id: 'c2', nombre: 'ANA', creadoEn: DateTime.utc(2026, 1, 1)).toJson()]);
+    await e.cargar(servidorPorDefecto: 'http://servidor');
+    await t.pumpWidget(app(e));
+    await t.pumpAndSettle();
+    final abrir = find.textContaining('sin deuda');
+    if (abrir.evaluate().isNotEmpty) {
+      await t.tap(abrir.first);
+      await t.pumpAndSettle();
+    }
+    final fila = t.getRect(find.ancestor(of: find.text('ANA'), matching: find.byType(InkWell)).first);
+    final marca = t.getRect(find.byType(MarcaSaldado));
+    expect(fila.right - marca.right, 12); // el relleno derecho de la fila
+  });
+
+  testWidgets('atrás y kebab: sin texto al mantenerlos pulsados; la tinta del kebab tiene su propia capa', (t) async {
+    await t.pumpWidget(app(await estadoSinConexion(rolAdmin)));
+    await t.tap(find.text('ROSA QUISPE'));
+    await t.pumpAndSettle();
+    final kebab = find.byType(MenuKebab);
+    final atras = find.byWidgetPredicate((w) => w is BotonIcono && w.icono == Ic.back);
+    // El InkWell del menú pinta en un Material transparente propio (sobre el fondo de la barra).
+    final tinta = find.descendant(of: kebab, matching: find.byType(InkWell)).first;
+    final capa = t.widget<Material>(find.ancestor(of: tinta, matching: find.byType(Material)).first);
+    expect(capa.type, MaterialType.transparency);
+
+    expect(find.ancestor(of: atras, matching: find.byType(Tooltip)), findsNothing);
+    expect(find.descendant(of: kebab, matching: find.byWidgetPredicate((w) => w is Tooltip && w.message != '')), findsNothing);
+    final gesto = await t.startGesture(t.getCenter(atras));
+    await t.pump(const Duration(seconds: 2));
+    expect(find.text('Back'), findsNothing);
+    await gesto.cancel();
+    await t.longPress(kebab);
+    await t.pumpAndSettle();
+    expect(find.text('Menú'), findsNothing);
+    expect(find.text('Back'), findsNothing);
+  });
+
+  testWidgets('detalle: sin documento bajo el nombre, la tarjeta abre los datos y el trabajador no desactiva', (t) async {
+    await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
+    await t.tap(find.text('ROSA QUISPE'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('45781236'), findsNothing);
+
+    await t.tap(find.byType(MenuKebab));
+    await t.pumpAndSettle();
+    expect(find.text('Ver datos'), findsOneWidget);
+    expect(find.text('Desactivar'), findsNothing);
+    await t.tapAt(const Offset(5, 300)); // cierra el menú
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('ROSA QUISPE'));
+    await t.pumpAndSettle();
+    expect(find.text('Cliente desde'), findsOneWidget);
+    expect(find.textContaining('45781236'), findsOneWidget);
+  });
+
+  testWidgets('sin conexión, la auditoría muestra los registros guardados y filtra aquí', (t) async {
+    final e = await estadoSinConexion(rolAdmin);
+    final hoy = DateTime.now().toUtc().toIso8601String();
+    await e.guardarAuditoria([
+      {'id': 7, 'fecha': hoy, 'tipo': 'movimiento', 'accion': 'Pago registrado', 'descripcion': 'DE-0001 · ROSA QUISPE', 'usuario_nombre': 'Lucía Paredes', 'cliente_id': 'c1'},
+      {'id': 5, 'fecha': hoy, 'tipo': 'cliente', 'accion': 'Cliente creado', 'descripcion': 'JUAN PÉREZ', 'usuario_nombre': 'Admin', 'cliente_id': null},
+    ]);
+    await t.pumpWidget(app(e));
+    await t.tap(find.text('Auditoría'));
+    await t.pumpAndSettle();
+    // Sin aviso de copia, sin contador y sin el código de la deuda.
+    expect(find.textContaining('registros guardados'), findsNothing);
+    expect(find.textContaining('registro'), findsNothing);
+    expect(find.textContaining('DE-0001'), findsNothing);
+    expect(find.text('ROSA QUISPE'), findsOneWidget);
+    expect(find.text('Pago registrado'), findsOneWidget);
+    expect(find.text('Cliente creado'), findsOneWidget);
+    await t.tap(find.descendant(of: find.byType(FilaFichas), matching: find.text('Clientes')));
+    await t.pumpAndSettle();
+    expect(find.text('Pago registrado'), findsNothing);
+    expect(find.text('Cliente creado'), findsOneWidget);
+  });
+
+  testWidgets('sin conexión y sin nada guardado, la auditoría pide conexión', (t) async {
+    await t.pumpWidget(app(await estadoSinConexion(rolAdmin)));
+    await t.tap(find.text('Auditoría'));
+    await t.pumpAndSettle();
+    expect(find.text('La auditoría necesita conexión'), findsOneWidget);
+  });
+
+  testWidgets('si al refrescar el servidor falla, la auditoría sigue mostrando lo guardado', (t) async {
+    var falla = false;
+    final hoy = DateTime.now().toUtc().toIso8601String();
+    final servidor = MockClient((r) async {
+      if (r.url.path != '/auditoria') throw const SocketException('solo auditoría');
+      if (falla) return http.Response('{"error":"Error interno."}', 500);
+      return http.Response(
+          jsonEncode({
+            'registros': [
+              {'id': 7, 'fecha': hoy, 'tipo': 'movimiento', 'accion': 'Pago registrado', 'descripcion': 'DE-0001 · ROSA QUISPE', 'usuario_nombre': 'Lucía Paredes', 'cliente_id': 'c1'},
+            ],
+            'hay_mas': false,
+          }),
+          200,
+          headers: utf8Json);
+    });
+    final e = await estadoSinConexion(rolAdmin, servidor: servidor);
+    await t.pumpWidget(app(e));
+    await t.tap(find.text('Auditoría'));
+    await t.pumpAndSettle();
+    expect(find.text('Pago registrado'), findsOneWidget);
+
+    falla = true;
+    await t.fling(find.text('Pago registrado'), const Offset(0, 400), 1000);
+    await t.pumpAndSettle();
+    expect(find.text('Pago registrado'), findsOneWidget);
+  });
+
+  test('volver a entrar con el mismo usuario conserva la auditoría guardada; cerrar sesión la borra', () async {
+    final e = await estadoSinConexion(rolAdmin,
+        servidor: MockClient((r) async => r.url.path == '/auth/login'
+            ? http.Response('{"token":"t2","usuario":{"id":"u1","usuario":"lucia","nombre":"Lucía Paredes","rol":"admin","activo":true}}', 200, headers: utf8Json)
+            : throw const SocketException('sin red')));
+    await e.guardarAuditoria([
+      {'id': 3, 'fecha': '2026-12-18T10:00:00Z', 'tipo': 'movimiento', 'accion': 'Pago registrado', 'descripcion': 'X', 'usuario_nombre': 'Lucía Paredes'},
+    ]);
+    await e.iniciarSesion('http://servidor', 'lucia', '1234');
+    expect(await e.auditoriaGuardada(), hasLength(1));
+    await e.cerrarSesion();
+    expect(await e.auditoriaGuardada(), isEmpty);
   });
 
   testWidgets('registrar un pago sin conexión queda en el celular y actualiza el saldo', (t) async {
@@ -97,7 +232,8 @@ void main() {
     expect(e.enCola, hasLength(1));
     expect(saldoCliente(e.cliente('c1')!).dinero, 7000);
     expect(find.text('S/ 70.00'), findsOneWidget);
-    expect(find.text('Sin enviar'), findsWidgets);
+    expect(find.byType(PuntoPendiente), findsWidgets);
+    expect(find.text('Sin enviar'), findsNothing);
   });
 
   testWidgets('conceptos del movimiento por columnas, popover de saldo y menú sin perfil', (t) async {
@@ -110,7 +246,7 @@ void main() {
     await t.pumpAndSettle();
 
     // Kebab: opciones del cliente, sin mini perfil; «Eliminar» solo con el cliente desactivado.
-    await t.tap(find.byTooltip('Menú'));
+    await t.tap(find.byType(MenuKebab));
     await t.pumpAndSettle();
     expect(find.text('Desactivar'), findsOneWidget);
     expect(find.textContaining('@lucia'), findsNothing);
@@ -159,7 +295,7 @@ void main() {
     final e = await estadoSinConexion(rolAdmin);
     await t.runAsync(() async {
       await e.sincronizar();
-      // Cliente nuevo sin conexión con una deuda nueva (etiquetas «Sin enviar» y «Deuda nueva»).
+      // Cliente nuevo sin conexión con una deuda nueva (punto de «Sin enviar» y «Deuda nueva»).
       final id = await e.registrarCliente(const DatosCliente(nombre: 'Restaurante El Buen Sabor S.A.C.', tipoDoc: 'RUC', numDoc: '20512345678', telefono: '01 456 7890'));
       final r = await e.registrarMovimiento(id, [const Detalle.dinero(deudaDinero, 8500000), const Detalle.balones(deudaBalon, '45', 3)], 'Instalación inicial de cocina');
       expect(r.enCola, isTrue);
@@ -181,7 +317,7 @@ void main() {
     await t.scrollUntilVisible(find.text('Instalación inicial de cocina'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Deuda nueva'), findsNothing);
     expect(t.takeException(), isNull, reason: 'Deudas del cliente');
-    await t.tap(find.byTooltip('Back'));
+    await t.tap(find.byWidgetPredicate((w) => w is BotonIcono && w.icono == Ic.back));
     await t.pumpAndSettle();
     for (final pestana in ['Resumen', 'Auditoría', 'Ajustes']) {
       await t.tap(find.text(pestana).last);
@@ -189,7 +325,7 @@ void main() {
       final error = t.takeException();
       expect(error, isNull, reason: 'Pantalla $pestana: $error');
       // Solo el detalle del cliente tiene menú kebab.
-      expect(find.byTooltip('Menú'), findsNothing, reason: pestana);
+      expect(find.byType(MenuKebab), findsNothing, reason: pestana);
     }
     expect(find.text('Usuarios y sesiones'), findsOneWidget);
     expect(find.text('Modo claro'), findsNothing); // el interruptor (sol/luna) está en la barra superior

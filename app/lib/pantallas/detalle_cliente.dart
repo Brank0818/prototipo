@@ -10,7 +10,8 @@ import 'formulario_cliente.dart';
 import 'movimiento.dart';
 
 /// Detalle, como `js/views/detail.js`: resumen compacto de la deuda actual y deudas en
-/// acordeones con su historial. Llamar (si tiene teléfono), Ver datos, Editar, Desactivar y
+/// acordeones con su historial (tocar la tarjeta del nombre abre los datos). Llamar (si tiene
+/// teléfono), Ver datos, Editar, Desactivar (solo administradores) o Reactivar y
 /// (solo administradores, cliente desactivado) Eliminar están en el menú kebab.
 /// Solo el último movimiento del cliente tiene el botón Editar (requiere conexión).
 /// Tocar o mantener pulsado un movimiento muestra lo que se debía justo después de él.
@@ -53,11 +54,12 @@ class PantallaDetalleCliente extends StatelessWidget {
         if (c.telefono.isNotEmpty) OpcionMenu('Llamar', Ic.phone, () => llamar(context, c.telefono)),
         OpcionMenu('Ver datos', Ic.idcard, () => mostrarDialogo<void>(context, (_) => _DialogoDatos(c))),
         OpcionMenu('Editar', Ic.pencil, () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaFormularioCliente(cliente: c)))),
-        OpcionMenu(c.activo ? 'Desactivar' : 'Reactivar', Ic.power, () => _cambiarEstado(context, e, c)),
+        // Desactivar, solo administradores (el servidor también lo exige); reactivar, cualquiera.
+        if (!c.activo || e.esAdmin) OpcionMenu(c.activo ? 'Desactivar' : 'Reactivar', Ic.power, () => _cambiarEstado(context, e, c)),
         if (e.esAdmin && !c.activo) OpcionMenu('Eliminar', Ic.trash, () => _eliminar(context, e, c)),
       ],
       hijos: [
-        _Resumen(c, sinEnviar: c.pendiente || e.enColaDe(c.id).isNotEmpty),
+        _Resumen(c, sinEnviar: c.pendiente || e.enColaDe(c.id).isNotEmpty, alPulsar: () => mostrarDialogo<void>(context, (_) => _DialogoDatos(c))),
         const SizedBox(height: 22),
         Seccion('Deudas', extra: contratos.isEmpty ? null : Contador(contratos.length)),
         if (contratos.isEmpty) const EstadoVacio(icono: Ic.file, titulo: 'Sin deudas'),
@@ -101,75 +103,83 @@ class PantallaDetalleCliente extends StatelessWidget {
 }
 
 /// `.debt-summary`: nombre, estado, franja de saldos y botón de nuevo movimiento.
+/// Al tocarla se abren los datos del cliente ([alPulsar]).
 class _Resumen extends StatelessWidget {
   final Cliente c;
   final bool sinEnviar;
-  const _Resumen(this.c, {required this.sinEnviar});
+  final VoidCallback alPulsar;
+  const _Resumen(this.c, {required this.sinEnviar, required this.alPulsar});
 
   @override
   Widget build(BuildContext context) {
     final s = situacion(c);
     final b = s.saldo;
-    final meta = [c.documento, c.telefono].where((x) => x.isNotEmpty).join(' · ');
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(color: Colores.superficie, borderRadius: BorderRadius.circular(Radios.xl), border: Border.all(color: Colores.linea)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        LayoutBuilder(
-          builder: (context, k) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.nombre, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w400, height: 1.2)),
-                if (meta.isNotEmpty) ...[const SizedBox(height: 2), Text(meta, style: TextStyle(fontSize: 12, color: Colores.apagado))],
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radios.xl), side: BorderSide(color: Colores.linea));
+    return Material(
+      color: Colores.superficie,
+      shape: forma,
+      child: InkWell(
+        customBorder: forma,
+        onTap: alPulsar,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            LayoutBuilder(
+              builder: (context, k) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(c.nombre, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w400, height: 1.2)),
+                  ]),
+                ),
+                SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: k.maxWidth * 0.5),
+                  child: Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    if (sinEnviar) const PuntoPendiente(),
+                    if (!c.activo)
+                      Etiqueta.apagada('Inactivo')
+                    else if (s.conDeuda)
+                      Etiqueta.oscura('Con deuda')
+                    else
+                      const Etiqueta.apagada('Sin deuda'),
+                  ]),
+                ),
               ]),
             ),
-            SizedBox(width: 12),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: k.maxWidth * 0.5),
-              child: Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.end, children: [
-                if (sinEnviar) Etiqueta.pendiente(),
-                if (!c.activo)
-                  Etiqueta.apagada('Inactivo')
-                else if (s.conDeuda)
-                  Etiqueta.oscura('Con deuda')
-                else
-                  const Etiqueta.apagada('Sin deuda'),
-              ]),
+            const SizedBox(height: 12),
+            // `.balance-strip`: el dinero en una franja degradada y los balones en fichas bajas.
+            FondoHeroe(
+              suave: true,
+              radio: Radios.md,
+              borde: s.conDeuda ? const Color(0x2EB6A8FF) : Colores.linea,
+              relleno: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(formatoSoles(b.dinero), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w300, height: 1.1, letterSpacing: -0.6)),
+                ),
+              ),
             ),
+            const SizedBox(height: 8),
+            Row(children: [
+              for (final (i, bal) in balones.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: _FichaSaldo(bal.etiqueta, b.balones[bal.id]!)),
+              ],
+            ]),
+            const SizedBox(height: 12),
+            if (!c.activo)
+              const Pista(Ic.power, 'Cliente desactivado: reactívalo desde el menú para registrar movimientos.')
+            else
+              Boton('Nuevo movimiento',
+                  icono: Ic.plus,
+                  bloque: true,
+                  alto: 42,
+                  alPulsar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaMovimiento(clienteId: c.id)))),
           ]),
         ),
-        const SizedBox(height: 12),
-        // `.balance-strip`: el dinero en una franja degradada y los balones en fichas bajas.
-        FondoHeroe(
-          suave: true,
-          radio: Radios.md,
-          borde: s.conDeuda ? const Color(0x2EB6A8FF) : Colores.linea,
-          relleno: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(formatoSoles(b.dinero), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w300, height: 1.1, letterSpacing: -0.6)),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(children: [
-          for (final (i, bal) in balones.indexed) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(child: _FichaSaldo(bal.etiqueta, b.balones[bal.id]!)),
-          ],
-        ]),
-        const SizedBox(height: 12),
-        if (!c.activo)
-          const Pista(Ic.power, 'Cliente desactivado: reactívalo desde el menú para registrar movimientos.')
-        else
-          Boton('Nuevo movimiento',
-              icono: Ic.plus,
-              bloque: true,
-              alto: 42,
-              alPulsar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaMovimiento(clienteId: c.id)))),
-      ]),
+      ),
     );
   }
 }
@@ -306,7 +316,7 @@ class _DeudaState extends State<_Deuda> {
                 padding: const EdgeInsets.only(top: 12, bottom: 4),
                 child: Row(children: [
                   Expanded(child: Text(fechas.join(' · '), style: TextStyle(fontSize: 12, color: Colores.apagado))),
-                  if (k.pendiente) ...[SizedBox(width: 8), const Etiqueta.pendiente()],
+                  if (k.pendiente) ...[const SizedBox(width: 8), const PuntoPendiente()],
                 ]),
               ),
               if (movimientos.isEmpty)

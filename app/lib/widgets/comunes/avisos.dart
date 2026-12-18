@@ -12,20 +12,12 @@ class BarraSincronizacion extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = context.watch<EstadoApp>();
     final cola = e.enCola.length;
-    // Sin conexión y sin nada por enviar no se muestra aviso: se trabaja igual con los datos guardados.
-    if (cola == 0) return const SizedBox.shrink();
-    final String texto;
-    final Color color;
-    final List<Forma> icono;
-    if (!e.enLinea) {
-      texto = 'Sin conexión · ${plural(cola, 'operación', 'operaciones')} por enviar';
-      color = Colores.ambar;
-      icono = Ic.cloudOff;
-    } else {
-      texto = 'Enviando ${plural(cola, 'operación', 'operaciones')}…';
-      color = Colores.acento;
-      icono = Ic.cloudUp;
-    }
+    // Sin conexión no se muestra aviso (se trabaja igual con los datos guardados y lo pendiente
+    // se marca con un punto en cada cliente): solo se avisa mientras se envía.
+    if (cola == 0 || !e.enLinea) return const SizedBox.shrink();
+    final texto = 'Enviando ${plural(cola, 'operación', 'operaciones')}…';
+    final color = Colores.acento;
+    const icono = Ic.cloudUp;
     return Material(
       color: color.withAlpha(0x1A),
       child: InkWell(

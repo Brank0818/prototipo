@@ -194,8 +194,13 @@ class _TarjetaCliente extends StatelessWidget {
                   AvatarCliente(x.cliente.nombre, apagado: !conDeuda),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(x.cliente.nombre,
-                        style: TextStyle(fontSize: 15, height: 1.25, color: s.inactivo ? Colores.apagado : Colores.texto)),
+                    child: Row(children: [
+                      Flexible(
+                        child: Text(x.cliente.nombre,
+                            style: TextStyle(fontSize: 15, height: 1.25, color: s.inactivo ? Colores.apagado : Colores.texto)),
+                      ),
+                      if (sinEnviar) ...[const SizedBox(width: 8), const PuntoPendiente()],
+                    ]),
                   ),
                   SizedBox(width: 12),
                   if (conDeuda)
@@ -219,7 +224,7 @@ class _TarjetaCliente extends StatelessWidget {
                     const MarcaSaldado(),
                 ]),
               ),
-              if (conDeuda || sinEnviar) ...[
+              if (conDeuda) ...[
                 const SizedBox(height: 10),
                 // `.cc-bottom`: balones a la izquierda y antigüedad a la derecha.
                 Padding(
@@ -233,11 +238,11 @@ class _TarjetaCliente extends StatelessWidget {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: conDeuda ? FichasBalones(b, unaFila: true, antes: [if (sinEnviar) Etiqueta.pendiente()]) : const Etiqueta.pendiente(),
+                            child: FichasBalones(b, unaFila: true),
                           ),
                         ),
                       ),
-                      if (conDeuda && s.ultimoMovimientoEn != null) ...[
+                      if (s.ultimoMovimientoEn != null) ...[
                         const SizedBox(width: 10),
                         // La antigüedad ocupa su ancho (como mucho el 45 %), pegada a la derecha.
                         ConstrainedBox(
@@ -287,10 +292,15 @@ class _FilaSinDeuda extends StatelessWidget {
           child: Row(children: [
             AvatarCliente(x.cliente.nombre, apagado: true),
             const SizedBox(width: 12),
+            // Nombre y punto ocupan todo el ancho libre: la marca queda pegada a la derecha.
             Expanded(
-              child: Text(x.cliente.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inactivo ? Colores.apagado : Colores.texto)),
+              child: Row(children: [
+                Flexible(
+                  child: Text(x.cliente.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inactivo ? Colores.apagado : Colores.texto)),
+                ),
+                if (sinEnviar) ...[const SizedBox(width: 8), const PuntoPendiente()],
+              ]),
             ),
-            if (sinEnviar) ...[SizedBox(width: 8), const Etiqueta.pendiente()],
             SizedBox(width: 8),
             if (inactivo) const Etiqueta.apagada('Inactivo') else const MarcaSaldado(),
           ]),

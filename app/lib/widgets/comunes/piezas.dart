@@ -75,14 +75,6 @@ class Etiqueta extends StatelessWidget {
         punto = true,
         _tono = _TonoEtiqueta.apagada;
 
-  /// Solo en la app: registrado sin conexión, aún no enviado al servidor.
-  const Etiqueta.pendiente({super.key})
-      : texto = 'Sin enviar',
-        _color = null,
-        _fondo = null,
-        punto = true,
-        _tono = _TonoEtiqueta.pendiente;
-
   const Etiqueta.roja(this.texto, {super.key})
       : _color = null,
         _fondo = null,
@@ -96,7 +88,6 @@ class Etiqueta extends StatelessWidget {
         _TonoEtiqueta.oscura => Colores.acentoTinta,
         _TonoEtiqueta.deuda => Colores.texto2,
         _TonoEtiqueta.apagada => Colores.apagado,
-        _TonoEtiqueta.pendiente => Colores.ambar,
         _TonoEtiqueta.roja => Colores.rojo,
       };
 
@@ -106,7 +97,6 @@ class Etiqueta extends StatelessWidget {
         _TonoEtiqueta.verde => Colores.verdeSuave,
         _TonoEtiqueta.oscura => Colores.acento,
         _TonoEtiqueta.deuda || _TonoEtiqueta.apagada => Colores.superficie3,
-        _TonoEtiqueta.pendiente => Colores.ambarSuave,
         _TonoEtiqueta.roja => Colores.rojoSuave,
       };
 
@@ -125,6 +115,16 @@ class Etiqueta extends StatelessWidget {
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.2, color: color, fontWeight: FontWeight.w500)),
           ),
         ]),
+      );
+}
+
+/// Punto ámbar de «Sin enviar»: registrado sin conexión, aún no llegó al servidor (lista y detalle de clientes).
+class PuntoPendiente extends StatelessWidget {
+  const PuntoPendiente({super.key});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Sin enviar',
+        child: Container(width: 8, height: 8, decoration: BoxDecoration(color: Colores.ambar, shape: BoxShape.circle)),
       );
 }
 
@@ -258,7 +258,7 @@ class NotaApagada extends StatelessWidget {
       );
 }
 
-enum _TonoEtiqueta { verde, oscura, deuda, apagada, pendiente, roja }
+enum _TonoEtiqueta { verde, oscura, deuda, apagada, roja }
 
 /// `.hint`: icono y texto secundario.
 class Pista extends StatelessWidget {
@@ -399,12 +399,14 @@ class IconoConcepto extends StatelessWidget {
 /// Lo usan el historial de deudas y la auditoría.
 class FilaConcepto extends StatelessWidget {
   final Detalle d;
-  const FilaConcepto(this.d, {super.key});
+
+  /// Con el icono del concepto; sin él, la etiqueta empieza con un guion («- Debe efectivo»).
+  final bool icono;
+  const FilaConcepto(this.d, {super.key, this.icono = true});
   @override
   Widget build(BuildContext context) => Row(children: [
-        IconoConcepto(d.info),
-        const SizedBox(width: 12),
-        Expanded(child: Text(d.info.etiqueta, style: TextStyle(fontSize: 13.5, color: Colores.texto2))),
+        if (icono) ...[IconoConcepto(d.info), const SizedBox(width: 12)],
+        Expanded(child: Text(icono ? d.info.etiqueta : '- ${d.info.etiqueta}', style: TextStyle(fontSize: 13.5, color: Colores.texto2))),
         const SizedBox(width: 12),
         Text(valorDetalle(d), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: d.info.esDeuda ? Colores.verde : Colores.rojo)),
       ]);
@@ -419,7 +421,10 @@ class FichasBalones extends StatelessWidget {
 
   /// Todas las fichas en una fila, sin saltos (quien la usa decide cómo reducirla si no cabe).
   final bool unaFila;
-  const FichasBalones(this.saldo, {super.key, this.antes = const [], this.unaFila = false});
+
+  /// Sobre un [FondoHeroe]: fondos translúcidos del color del texto, que dejan ver el degradado.
+  final bool sobreHeroe;
+  const FichasBalones(this.saldo, {super.key, this.antes = const [], this.unaFila = false, this.sobreHeroe = false});
 
   @override
   Widget build(BuildContext context) {
@@ -430,14 +435,14 @@ class FichasBalones extends StatelessWidget {
             Container(
               height: 26,
               padding: const EdgeInsets.only(left: 3, right: 9),
-              decoration: BoxDecoration(color: Colores.superficie3, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: sobreHeroe ? Colores.texto.withAlpha(0x14) : Colores.superficie3, borderRadius: BorderRadius.circular(8)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(
                   constraints: const BoxConstraints(minWidth: 20),
                   height: 20,
                   padding: const EdgeInsets.symmetric(horizontal: 5),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: Colores.superficie2, borderRadius: BorderRadius.circular(6)),
+                  decoration: BoxDecoration(color: sobreHeroe ? Colores.texto.withAlpha(0x1F) : Colores.superficie2, borderRadius: BorderRadius.circular(6)),
                   child: Text('${saldo.balones[b.id]}', style: TextStyle(fontSize: 11.5, height: 1, fontWeight: FontWeight.w500, color: Colores.texto2)),
                 ),
                 const SizedBox(width: 6),
