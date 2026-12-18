@@ -45,11 +45,6 @@ class PantallaResumen extends StatelessWidget {
                 ),
               ]),
             ),
-            const SizedBox(width: 12),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('${r.deudores}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w300, height: 1.1)),
-              Text(r.deudores == 1 ? 'cliente con deuda' : 'clientes con deuda', style: TextStyle(fontSize: 11.5, color: Colores.texto2)),
-            ]),
           ]),
         ),
         const SizedBox(height: 10),

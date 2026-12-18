@@ -325,7 +325,7 @@ class _Banner extends StatelessWidget {
               Row(children: [
                 Expanded(
                   child: saldo.totalBalones > 0
-                      ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: FichasBalones(saldo, unaFila: true))
+                      ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: FichasBalones(saldo, unaFila: true, sobreHeroe: true))
                       : const SizedBox.shrink(),
                 ),
                 const SizedBox(width: 10),

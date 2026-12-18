@@ -341,7 +341,7 @@ class ServicioClientes {
       await _guardarEstadoContrato(tx, r.contrato);
       await auditar(tx,
           tipo: 'contrato',
-          accion: 'Deuda saldada automáticamente',
+          accion: 'Deuda saldada',
           descripcion: '$codigo · ${cliente.nombre} · saldos en cero',
           usuario: actor,
           clienteId: clienteId,
@@ -391,6 +391,8 @@ class ServicioClientes {
 
   Future<Cliente> cambiarEstado(Actor actor, String id, String estado) async {
     if (estado != estadoActivo && estado != estadoInactivo) throw const ErrorApi.solicitud('Estado no válido.');
+    // Desactivar es solo de administradores; reactivar, de cualquiera.
+    if (estado == estadoInactivo) actor.exigirAdmin();
     return bd.pool.runTx((tx) async {
       final cliente = await cargarUno(tx, id, bloquear: true);
       if (cliente.estado == estado) return cliente;
@@ -490,7 +492,7 @@ class ServicioClientes {
         await _guardarEstadoContrato(tx, u.contrato);
         await auditar(tx,
             tipo: 'contrato',
-            accion: r.reabierta ? 'Deuda reabierta' : 'Deuda saldada automáticamente',
+            accion: r.reabierta ? 'Deuda reabierta' : 'Deuda saldada',
             descripcion: '${u.contrato.etiqueta} · ${cliente.nombre} · ${r.reabierta ? 'por modificación del último movimiento' : 'saldos en cero'}',
             usuario: actor,
             clienteId: clienteId);

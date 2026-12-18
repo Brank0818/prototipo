@@ -70,6 +70,8 @@ abstract final class Ic {
     Trazo('M5.5 11h13'),
     Trazo('M5.5 15.5h13'),
   ];
+  /// Movimiento: dos flechas en sentidos opuestos (algo que se debe y algo que se devuelve).
+  static const movimiento = [Trazo('M4 8h14'), Trazo('M14.5 4.5L18 8l-3.5 3.5'), Trazo('M20 16H6'), Trazo('M9.5 12.5L6 16l3.5 3.5')];
   static const cash = [Rect24(2.5, 6, 19, 12, 3), Circulo(12, 12, 2.7), Trazo('M6 9.5v.01'), Trazo('M18 14.5v.01')];
   static const clock = [Circulo(12, 12, 8.5), Trazo('M12 7.5V12l3 2')];
   static const trash = [

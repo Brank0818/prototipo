@@ -270,10 +270,11 @@ class BotonIcono extends StatelessWidget {
   const BotonIcono(this.icono, {super.key, required this.tooltip, this.alPulsar, this.redondo = false, this.pequeno = false});
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: Semantics(button: true, label: tooltip, excludeSemantics: true, child: _CajaIcono(icono, redondo: redondo, pequeno: pequeno, alPulsar: alPulsar)),
-      );
+  Widget build(BuildContext context) {
+    final boton = Semantics(button: true, label: tooltip, excludeSemantics: true, child: _CajaIcono(icono, redondo: redondo, pequeno: pequeno, alPulsar: alPulsar));
+    // Los redondos de la barra superior (atrás) no muestran su texto al mantenerlos pulsados.
+    return redondo ? boton : Tooltip(message: tooltip, child: boton);
+  }
 }
 
 class _CajaIcono extends StatelessWidget {
@@ -286,15 +287,21 @@ class _CajaIcono extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lado = pequeno ? 34.0 : 40.0;
-    final forma = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(pequeno ? 9 : Radios.sm),
-      side: redondo || pequeno ? BorderSide(color: Colores.linea2) : BorderSide.none,
-    );
+    // Los redondos (atrás y kebab de la barra superior) van sin fondo ni borde: al pulsarlos se
+    // ilumina un círculo ([_resaltado]).
+    final ShapeBorder forma = redondo
+        ? const CircleBorder()
+        : RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(pequeno ? 9 : Radios.sm),
+            side: pequeno ? BorderSide(color: Colores.linea2) : BorderSide.none,
+          );
     final caja = SizedBox(width: lado, height: lado, child: Center(child: Icono(icono, tamano: pequeno ? 16 : 19)));
     return Material(
-      color: redondo ? Colores.superficie : Colors.transparent,
+      type: MaterialType.transparency,
       shape: forma,
-      child: alPulsar == null ? caja : InkWell(customBorder: forma, onTap: alPulsar, child: caja),
+      child: alPulsar == null
+          ? caja
+          : InkWell(customBorder: forma, highlightColor: redondo ? _resaltado : null, onTap: alPulsar, child: caja),
     );
   }
 }
@@ -306,9 +313,17 @@ class MenuKebab extends StatelessWidget {
   const MenuKebab({super.key, required this.opciones, this.titulo});
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: 'Menú',
-        child: PopupMenuButton<VoidCallback>(
+  Widget build(BuildContext context) => Semantics(
+        label: 'Menú',
+        // Sin texto al mantenerlo pulsado (tooltip vacío). El Material transparente recibe la tinta
+        // del InkWell del PopupMenuButton: sin él se pintaría debajo del fondo de la barra superior.
+        child: Material(
+        type: MaterialType.transparency,
+        shape: const CircleBorder(),
+        // El resaltado al pulsar también se ve en las opciones del menú (heredan este tema).
+        child: Theme(
+          data: Theme.of(context).copyWith(highlightColor: _resaltado),
+          child: PopupMenuButton<VoidCallback>(
           tooltip: '',
           offset: const Offset(0, 48),
           constraints: const BoxConstraints.tightFor(width: 268),
@@ -334,10 +349,17 @@ class MenuKebab extends StatelessWidget {
                 ]),
               ),
           ],
+          // El InkWell es del PopupMenuButton: círculo y resaltado como el botón de atrás.
+          borderRadius: BorderRadius.circular(20),
           child: const _CajaIcono(Ic.kebab, redondo: true),
+        ),
+        ),
         ),
       );
 }
+
+/// Resaltado al pulsar los botones sin fondo de la barra superior (el tema lo deja transparente).
+Color get _resaltado => Colores.superficie3;
 
 /// Interruptor del tema con sol (claro) y luna (oscuro) en el botón deslizante.
 class InterruptorTema extends StatelessWidget {

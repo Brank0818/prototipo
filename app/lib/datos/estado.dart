@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'almacen.dart';
 import 'api.dart';
 import 'contador_auditoria.dart';
+import 'copia_auditoria.dart';
 import 'intercambio.dart';
 import 'notificaciones.dart';
 import 'push.dart';
@@ -74,13 +75,15 @@ class EstadoApp extends ChangeNotifier {
       : dispositivo = dispositivo ?? (() async => 'Android'),
         _intercambio = Intercambio(almacen),
         _buzon = BuzonNotificaciones(almacen, notificador),
-        _push = RegistroPush(almacen, mensajeria) {
+        _push = RegistroPush(almacen, mensajeria),
+        _copiaAuditoria = CopiaAuditoria(almacen) {
     _auditoria = ContadorAuditoria(almacen, alCambiar: notifyListeners);
   }
 
   final Intercambio _intercambio;
   final BuzonNotificaciones _buzon;
   final RegistroPush _push;
+  final CopiaAuditoria _copiaAuditoria;
   late final ContadorAuditoria _auditoria;
 
   Usuario? usuario;
@@ -204,8 +207,6 @@ class EstadoApp extends ChangeNotifier {
       await _buzon.olvidar();
       await _auditoria.olvidar();
     }
-    // La copia de auditoría depende de lo que el servidor deja ver a cada usuario.
-    await almacen.escribir(_claveCopiaAuditoria, null);
     servidor = nuevoServidor;
     await almacen.escribir('servidor', servidor);
     usuario = Usuario.fromJson((r['usuario'] as Map).cast());
@@ -233,7 +234,7 @@ class EstadoApp extends ChangeNotifier {
     await credenciales.guardar(null);
     await almacen.escribir('usuario', null);
     await _auditoria.olvidar();
-    await almacen.escribir(_claveCopiaAuditoria, null);
+    await _copiaAuditoria.olvidar();
     notifyListeners();
   }
 
@@ -266,33 +267,14 @@ class EstadoApp extends ChangeNotifier {
 
   /* ======================= Copia de la auditoría ======================= */
 
-  static const _claveCopiaAuditoria = 'auditoria_copia';
+  /// La copia es de este usuario en este servidor (otro usuario no ve la de él).
+  String get _duenioAuditoria => '$servidor|${usuario?.id}';
 
-  /// Cuántos registros de auditoría (los más recientes) se guardan en el celular.
-  static const maxCopiaAuditoria = 500;
+  /// Registros de auditoría ya descargados, del más nuevo al más viejo, para verlos sin conexión.
+  Future<List<Map<String, dynamic>>> auditoriaGuardada() => _copiaAuditoria.leer(_duenioAuditoria);
 
-  /// Registros de auditoría ya descargados en esta sesión, del más nuevo al más viejo,
-  /// para poder consultarlos sin conexión. Se borran al cerrar o iniciar sesión.
-  Future<List<Map<String, dynamic>>> auditoriaGuardada() async {
-    final texto = await almacen.leer(_claveCopiaAuditoria);
-    if (texto == null) return [];
-    try {
-      return [for (final x in jsonDecode(texto) as List) (x as Map).cast<String, dynamic>()];
-    } on FormatException {
-      return [];
-    }
-  }
-
-  /// Añade [registros] (recién llegados del servidor) a la copia local.
-  Future<void> guardarAuditoria(List<Map<String, dynamic>> registros) async {
-    if (registros.isEmpty) return;
-    final porId = {for (final r in await auditoriaGuardada()) r['id']: r};
-    for (final r in registros) {
-      porId[r['id']] = r;
-    }
-    final lista = porId.values.toList()..sort((a, b) => (b['id'] as num).compareTo(a['id'] as num));
-    await almacen.escribir(_claveCopiaAuditoria, jsonEncode(lista.take(maxCopiaAuditoria).toList()));
-  }
+  /// Añade [registros] (recién llegados del servidor) a la copia del celular.
+  Future<void> guardarAuditoria(List<Map<String, dynamic>> registros) => _copiaAuditoria.guardar(_duenioAuditoria, registros);
 
   /* ======================= Datos locales ======================= */
 

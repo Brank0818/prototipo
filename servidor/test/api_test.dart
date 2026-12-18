@@ -257,8 +257,9 @@ void main() {
     expect(e, 200, reason: '$j');
     expect(j['reabierta'], isTrue);
 
-    // No se puede desactivar con deuda.
-    expect((await llamar('POST', '/clientes/$c/estado', token: ana, cuerpo: {'estado': 'inactivo'})).$1, 409);
+    // Un trabajador no puede desactivar; un administrador tampoco si hay deuda.
+    expect((await llamar('POST', '/clientes/$c/estado', token: ana, cuerpo: {'estado': 'inactivo'})).$1, 403);
+    expect((await llamar('POST', '/clientes/$c/estado', token: admin, cuerpo: {'estado': 'inactivo'})).$1, 409);
 
     final (_, aud) = await llamar('GET', '/auditoria?q=modificado', token: admin);
     expect((aud['registros'] as List).first['descripcion'], contains('antes: Pago efectivo S/ 38.00'));

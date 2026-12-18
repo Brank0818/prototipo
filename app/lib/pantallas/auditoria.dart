@@ -4,6 +4,7 @@ import 'package:glp_dominio/glp_dominio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../datos/copia_auditoria.dart';
 import '../datos/estado.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
@@ -11,7 +12,7 @@ import 'detalle_cliente.dart';
 
 const _tipos = [
   ('', 'Todos', Ic.info),
-  ('movimiento', 'Movimientos', Ic.cash),
+  ('movimiento', 'Movimientos', Ic.movimiento),
   ('contrato', 'Deudas', Ic.file),
   ('cliente', 'Clientes', Ic.users),
   ('sincronizacion', 'Sincronización', Ic.refresh),
@@ -23,12 +24,12 @@ const _tipos = [
 /// Tipos que ve un trabajador (el servidor solo le devuelve estos).
 const _tiposTrabajador = {'', 'movimiento', 'contrato'};
 
-/// Código de deuda al inicio de la descripción («DE-0001 · ROSA QUISPE»).
-final _codigo = RegExp(r'^(DE-\d+) · (.*)$', dotAll: true);
+/// Código de deuda al inicio de la descripción («DE-0001 · ROSA QUISPE»): no se muestra.
+final _codigo = RegExp(r'^DE-\d+ · ', dotAll: true);
 
 /// Historial de auditoría, como `js/views/audit.js`. Los administradores ven todo; los
 /// trabajadores, solo movimientos y deudas. Lo descargado se guarda en el celular
-/// (`EstadoApp.guardarAuditoria`): sin conexión se muestra esa copia, filtrada aquí.
+/// (`CopiaAuditoria`): si no se puede consultar al servidor se muestra esa copia, filtrada aquí.
 class PantallaAuditoria extends StatefulWidget {
   const PantallaAuditoria({super.key});
   @override
@@ -44,8 +45,8 @@ class _PantallaAuditoriaState extends State<PantallaAuditoria> {
   var _cargando = false;
   String? _error;
 
-  /// Sin conexión: se muestran los registros guardados en el celular.
-  var _sinConexion = false;
+  /// No se pudo consultar al servidor y se muestran los registros guardados en el celular.
+  var _deCopia = false;
 
   @override
   void initState() {
@@ -77,39 +78,30 @@ class _PantallaAuditoriaState extends State<PantallaAuditoria> {
       setState(() {
         _registros = mas ? [..._registros, ...nuevos] : nuevos;
         _hayMas = r['hay_mas'] == true;
-        _sinConexion = false;
+        _deCopia = false;
       });
     } on Fallo catch (f) {
-      if (f.mensaje == falloSinConexion.mensaje) {
-        await _mostrarGuardados(e, mas: mas);
-      } else if (mounted) {
-        setState(() => _error = f.mensaje);
-      }
+      await _mostrarGuardados(e, f, mas: mas);
     } finally {
       if (mounted) setState(() => _cargando = false);
     }
   }
 
-  /// Sin conexión: los registros guardados que coinciden con el tipo y la búsqueda (como el servidor).
-  Future<void> _mostrarGuardados(EstadoApp e, {required bool mas}) async {
+  /// El servidor no respondió (o respondió con error): en vez de vaciar la pantalla se muestran
+  /// los registros guardados que coinciden con el tipo y la búsqueda. Sin copia, el error.
+  Future<void> _mostrarGuardados(EstadoApp e, Fallo f, {required bool mas}) async {
     final guardados = await e.auditoriaGuardada();
     if (!mounted) return;
-    if (guardados.isEmpty) {
-      setState(() => _error = falloSinConexion.mensaje);
+    if (guardados.isEmpty && !mas) {
+      setState(() => _error = f.mensaje);
       return;
     }
-    final q = _buscar.text.trim().toLowerCase();
     setState(() {
-      _sinConexion = true;
+      _deCopia = true;
       _hayMas = false;
-      // «Ver más» sin conexión: se queda lo que ya se ve.
+      // «Ver más» sin respuesta: se queda lo que ya se ve.
       if (mas) return;
-      _registros = [
-        for (final a in guardados)
-          if ((_tipo.isEmpty || a['tipo'] == _tipo) &&
-              (q.isEmpty || '${a['accion']} ${a['descripcion']} ${a['usuario_nombre']}'.toLowerCase().contains(q)))
-            a,
-      ];
+      _registros = CopiaAuditoria.filtrar(guardados, tipo: _tipo, busqueda: _buscar.text);
     });
   }
 
@@ -147,14 +139,12 @@ class _PantallaAuditoriaState extends State<PantallaAuditoria> {
       final clienteId = a['cliente_id'] as String?;
       final enlace = clienteId != null && e.cliente(clienteId) != null;
       final texto = a['descripcion'] as String? ?? '';
-      final codigo = _codigo.firstMatch(texto);
       final datos = a['datos'];
       final detalles = datos is Map ? detallesDesdeJson(datos['detalles']) : null;
       lista.add(_Registro(
         icono: tipo.$3,
         accion: a['accion'] as String,
-        codigo: codigo?.group(1),
-        descripcion: codigo?.group(2) ?? texto,
+        descripcion: texto.replaceFirst(_codigo, ''),
         detalles: detalles ?? const [],
         meta: '${formatoHora(fecha)} · ${a['usuario_nombre']} · #${a['id']}',
         alPulsar: enlace ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaDetalleCliente(clienteId))) : null,
@@ -173,31 +163,14 @@ class _PantallaAuditoriaState extends State<PantallaAuditoria> {
       );
     } else if (_registros.isEmpty && !_cargando) {
       contenido = EstadoVacio(
-        icono: _sinConexion ? Ic.cloudOff : Ic.audit,
+        icono: _deCopia ? Ic.cloudOff : Ic.audit,
         titulo: 'Sin registros',
-        mensaje: _sinConexion
-            ? 'Sin conexión: ninguno de los registros guardados en el celular coincide con la búsqueda.'
+        mensaje: _deCopia
+            ? 'Ninguno de los registros guardados en el celular coincide con la búsqueda.'
             : 'No hay acciones que coincidan con la búsqueda.',
       );
     } else {
       contenido = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (_sinConexion)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(children: [
-              Icono(Ic.cloudOff, tamano: 14, color: Colores.apagado),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text('Sin conexión · registros guardados en el celular',
-                    style: TextStyle(fontSize: 12, color: Colores.apagado)),
-              ),
-            ]),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 2),
-          child: Text(_hayMas ? 'Mostrando ${plural(_registros.length, 'registro', 'registros')}' : plural(_registros.length, 'registro', 'registros'),
-              style: TextStyle(fontSize: 12, color: Colores.apagado)),
-        ),
         ...hijos,
         if (_hayMas)
           Padding(
@@ -240,13 +213,12 @@ class _PantallaAuditoriaState extends State<PantallaAuditoria> {
 class _Registro extends StatelessWidget {
   final List<Forma> icono;
   final String accion;
-  final String? codigo;
   final String descripcion;
   final List<Detalle> detalles;
   final String meta;
   final VoidCallback? alPulsar;
   const _Registro(
-      {required this.icono, required this.accion, this.codigo, required this.descripcion, this.detalles = const [], required this.meta, this.alPulsar});
+      {required this.icono, required this.accion, required this.descripcion, this.detalles = const [], required this.meta, this.alPulsar});
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -264,28 +236,18 @@ class _Registro extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  // Acción y, en la misma fila, el código de la deuda.
-                  Row(children: [
-                    Flexible(child: Text(accion, style: const TextStyle(fontSize: 14.5))),
-                    if (codigo != null) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(color: Colores.superficie3, borderRadius: BorderRadius.circular(6)),
-                        child: Text(codigo!, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: Colores.texto2)),
-                      ),
-                    ],
-                  ]),
+                  Text(accion, style: const TextStyle(fontSize: 14.5)),
                   Text(descripcion, style: TextStyle(fontSize: 13, color: alPulsar != null ? Colores.acento2 : Colores.texto2)),
                   const SizedBox(height: 2),
                   Text(meta, style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
                 ]),
               ),
             ]),
-            // Conceptos del movimiento, igual que en el historial de deudas del cliente.
+            // Conceptos del movimiento, uno por fila y con guion (sin el icono del historial del cliente).
             for (final (i, d) in detalles.indexed) ...[
-              SizedBox(height: i == 0 ? 12 : 8),
-              FilaConcepto(d),
+              SizedBox(height: i == 0 ? 10 : 4),
+              // Alineados con el texto de la acción: ancho del icono (38) + separación (14).
+              Padding(padding: const EdgeInsets.only(left: 38 + 14), child: FilaConcepto(d, icono: false)),
             ],
           ]),
         ),
