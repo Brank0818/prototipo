@@ -47,25 +47,15 @@ class _PantallaClientesState extends State<PantallaClientes> {
     final pendientes = {for (final p in e.enCola) p.clienteId};
     bool sinEnviar(ClienteListado x) => x.cliente.pendiente || pendientes.contains(x.cliente.id);
 
-    // Encima de la lista: se elige un solo filtro. Las fichas se reparten el ancho: en una fila si caben
-    // las cuatro y, en el celular, en dos filas de dos (así ninguna queda cortada).
-    Widget ficha(String texto, FiltroDeuda f) =>
-        Expanded(child: Ficha(texto, encoger: true, seleccionada: _filtro == f, alPulsar: () => setState(() => _filtro = f)));
-    Widget fila(List<Widget> fichas) => Row(children: [for (final (i, f) in fichas.indexed) ...[if (i > 0) const SizedBox(width: 8), f]]);
-    final fichas = [
+    // Encima de la lista: se elige un solo filtro. Una sola fila con fichas del ancho de su texto;
+    // si no caben, se desplaza en horizontal (sin barra de desplazamiento).
+    Widget ficha(String texto, FiltroDeuda f) => Ficha(texto, seleccionada: _filtro == f, alPulsar: () => setState(() => _filtro = f));
+    final filtros = FilaFichas([
       ficha('Todos', FiltroDeuda.todos),
       ficha('Solo balones', FiltroDeuda.soloBalones),
       ficha('Solo dinero', FiltroDeuda.soloDinero),
       ficha('Más de ${FiltroDeuda.diasAntiguedad} días', FiltroDeuda.antiguos),
-    ];
-    final filtros = Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: LayoutBuilder(
-        builder: (context, k) => k.maxWidth >= 480
-            ? fila(fichas)
-            : Column(children: [fila(fichas.sublist(0, 2)), const SizedBox(height: 8), fila(fichas.sublist(2))]),
-      ),
-    );
+    ]);
 
     final consulta = _consulta.trim();
     final ahora = DateTime.now();

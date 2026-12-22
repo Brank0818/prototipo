@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_control/datos/almacen.dart';
 import 'package:glp_control/datos/api.dart';
@@ -437,6 +438,37 @@ void main() {
     }
   });
 
+  testWidgets('Ajustes: botón del ahorro de batería solo si restringe la app, sin texto de aviso, y abre sus ajustes', (t) async {
+    t.view.physicalSize = const Size(720, 1400);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    const canal = MethodChannel('glp/sistema');
+    final llamadas = <String>[];
+    for (final libre in [false, true]) {
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, (llamada) async {
+        llamadas.add(llamada.method);
+        return llamada.method == 'sinRestriccionBateria' ? libre : null;
+      });
+      await t.pumpWidget(const SizedBox()); // sin reutilizar el estado de la vuelta anterior
+      await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
+      await t.tap(find.text('Ajustes').last);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final boton = find.text('Quitar restricción de batería');
+      expect(boton, libre ? findsNothing : findsOneWidget, reason: 'libre: $libre');
+      expect(find.textContaining('El ahorro de batería limita'), findsNothing);
+      if (!libre) {
+        // La barra inferior flotante tapa el final de la lista: se desplaza hasta el último botón.
+        await t.scrollUntilVisible(find.text('Cerrar sesión'), 200, scrollable: find.byType(Scrollable).last);
+        await t.pumpAndSettle();
+        await t.tap(boton);
+        await t.pump();
+        expect(llamadas, contains('abrirAjustesApp'));
+      }
+    }
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, null);
+  });
+
   testWidgets('búsqueda sin resultados: ofrece agregar el cliente con lo buscado', (t) async {
     t.view.physicalSize = const Size(1080, 2400);
     t.view.devicePixelRatio = 2.6;
@@ -549,6 +581,8 @@ void main() {
     expect(find.text('ROSA QUISPE'), findsOneWidget);
 
     // Durante la búsqueda se puede volver a elegir; seguir escribiendo no lo quita.
+    await t.ensureVisible(find.text('Solo dinero'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Solo dinero'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'rosa q');
@@ -588,7 +622,14 @@ void main() {
     await t.pumpWidget(app(e));
     await t.pumpAndSettle();
     // ROSA QUISPE debe solo dinero desde hace 3 días (y unos instantes).
+    // Una sola fila de filtros: los cuatro a la misma altura y sin barra de desplazamiento.
+    final alturas = {for (final f in ['Todos', 'Solo balones', 'Solo dinero', 'Más de 3 días']) t.getCenter(find.text(f)).dy};
+    expect(alturas, hasLength(1));
+    expect(find.descendant(of: find.byType(FilaFichas), matching: find.byType(RawScrollbar)), findsNothing);
     Future<List<bool>> visibles(String filtro) async {
+      // Si no caben en el ancho, la fila se desplaza en horizontal.
+      await t.ensureVisible(find.text(filtro));
+      await t.pumpAndSettle();
       await t.tap(find.text(filtro));
       await t.pumpAndSettle();
       expect(t.widget<Ficha>(find.widgetWithText(Ficha, filtro)).seleccionada, isTrue);

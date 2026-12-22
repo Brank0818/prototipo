@@ -86,13 +86,7 @@ class Ficha extends StatelessWidget {
   final String texto;
   final bool seleccionada;
   final VoidCallback alPulsar;
-
-  /// El texto se reduce si no cabe (fichas que reparten el ancho de una fila).
-  final bool encoger;
-  const Ficha(this.texto, {super.key, required this.seleccionada, required this.alPulsar, this.encoger = false});
-
-  Widget _textoFicha() =>
-      Text(texto, maxLines: 1, style: TextStyle(fontSize: 13, height: 1.2, color: seleccionada ? Colores.acento2 : Colores.texto2));
+  const Ficha(this.texto, {super.key, required this.seleccionada, required this.alPulsar});
 
   @override
   Widget build(BuildContext context) {
@@ -111,9 +105,9 @@ class Ficha extends StatelessWidget {
           onTap: alPulsar,
           child: Container(
             height: 36,
-            padding: EdgeInsets.symmetric(horizontal: encoger ? 8 : 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             alignment: Alignment.center,
-            child: encoger ? FittedBox(fit: BoxFit.scaleDown, child: _textoFicha()) : _textoFicha(),
+            child: Text(texto, maxLines: 1, style: TextStyle(fontSize: 13, height: 1.2, color: seleccionada ? Colores.acento2 : Colores.texto2)),
           ),
         ),
       ),
@@ -121,18 +115,21 @@ class Ficha extends StatelessWidget {
   }
 }
 
-/// Fila de fichas desplazable en horizontal (`.chips`).
+/// Fila de fichas desplazable en horizontal (`.chips`), sin barra de desplazamiento.
 class FilaFichas extends StatelessWidget {
   final List<Widget> fichas;
   const FilaFichas(this.fichas, {super.key});
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 16),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            for (final (i, f) in fichas.indexed) ...[if (i > 0) const SizedBox(width: 8), f],
-          ]),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final (i, f) in fichas.indexed) ...[if (i > 0) const SizedBox(width: 8), f],
+            ]),
+          ),
         ),
       );
 }
