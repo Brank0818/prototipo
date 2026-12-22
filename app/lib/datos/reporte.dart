@@ -29,7 +29,8 @@ String nombreReporte(DateTime fecha) {
 }
 
 /// Reporte de clientes con deuda (solo administradores): tabla con cliente, balones por
-/// tipo, saldo, tiempo de deuda y responsable del último movimiento, con una fila de totales al final.
+/// tipo, saldo, tiempo de deuda y responsable del último movimiento (de mayor a menor tiempo de
+/// deuda), con una fila de totales al final.
 Future<Uint8List> generarReportePdf(
   ReporteDeudas reporte, {
   required FuentesReporte fuentes,
@@ -137,7 +138,7 @@ Future<Uint8List> generarReportePdf(
         pw.SizedBox(height: 8),
         pw.Divider(color: _morado, thickness: 1.5),
         pw.Text(
-          'Deuda activa de cada cliente al momento del reporte. El tiempo de deuda se cuenta desde el último movimiento del cliente; '
+          'Deuda activa de cada cliente al momento del reporte, de mayor a menor tiempo de deuda. El tiempo de deuda se cuenta desde el último movimiento del cliente; '
           '«Responsable» es quien registró ese último movimiento.'
           '${sincronizado == null ? '' : ' Datos sincronizados con el servidor el ${formatoFechaHora(sincronizado)}.'}',
           style: estilo(8.5, color: _gris),

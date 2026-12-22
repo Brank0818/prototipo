@@ -200,9 +200,8 @@ class ServicioClientes {
           return {'id': id, 'estado': f['estado'], 'motivo': f['motivo'], 'aviso': f['aviso'], 'duplicada': true};
         }
       }
-      // Respaldo: una regla de la base de datos (p. ej. saldo negativo) frenó la operación.
-      final motivo = e.code == '23514' ? 'La operación dejaría un saldo negativo.' : 'La base de datos rechazó la operación (${e.code}).';
-      return _rechazar(actor, id, tipo, clienteId, datos, fecha, motivo);
+      // Respaldo: una regla de la base de datos frenó la operación.
+      return _rechazar(actor, id, tipo, clienteId, datos, fecha, 'La base de datos rechazó la operación (${e.code}).');
     }
   }
 
@@ -467,7 +466,7 @@ class ServicioClientes {
     });
   }
 
-  /// Modifica el último movimiento del cliente. Solo queda constancia en la auditoría.
+  /// Modifica cualquier movimiento del cliente. Solo queda constancia en la auditoría.
   Future<({Cliente cliente, bool reabierta, bool saldada})> editarMovimiento(
       Actor actor, String clienteId, String movimientoId, List<Detalle> detalles, String notas) async {
     return bd.pool.runTx((tx) async {
@@ -493,12 +492,55 @@ class ServicioClientes {
         await auditar(tx,
             tipo: 'contrato',
             accion: r.reabierta ? 'Deuda reabierta' : 'Deuda saldada',
-            descripcion: '${u.contrato.etiqueta} · ${cliente.nombre} · ${r.reabierta ? 'por modificación del último movimiento' : 'saldos en cero'}',
+            descripcion: '${u.contrato.etiqueta} · ${cliente.nombre} · ${r.reabierta ? 'por modificación de un movimiento' : 'saldos en cero'}',
             usuario: actor,
             clienteId: clienteId);
       }
       await marcarCambio(tx, clienteId);
       return (cliente: (await cargar(tx, [clienteId])).first, reabierta: r.reabierta, saldada: r.saldada);
+    });
+  }
+
+  /// Elimina cualquier movimiento del cliente; si era el único de su deuda, también la deuda.
+  /// Queda en la auditoría.
+  Future<({Cliente cliente, bool reabierta, bool saldada, bool deudaEliminada})> eliminarMovimiento(
+      Actor actor, String clienteId, String movimientoId) async {
+    return bd.pool.runTx((tx) async {
+      final cliente = await cargarUno(tx, clienteId, bloquear: true);
+      final chk = comprobarEliminacionMovimiento(cliente, movimientoId);
+      if (!chk.ok) throw ErrorApi.conflicto(chk.error!);
+      final u = chk.ubicacion!;
+      final detalles = [for (final d in u.movimiento.detalles) d.toJson()];
+      final r = aplicarEliminacionMovimiento(cliente, u, usuario: actor.nombre, fecha: DateTime.now().toUtc());
+
+      await tx.execute(Sql.named('delete from movimiento_detalles where movimiento_id = @m:uuid'), parameters: {'m': movimientoId});
+      await tx.execute(Sql.named('delete from movimientos where id = @m:uuid'), parameters: {'m': movimientoId});
+      await auditar(tx,
+          tipo: 'movimiento',
+          accion: 'Movimiento eliminado',
+          descripcion: '${u.contrato.etiqueta} · ${cliente.nombre} · ${formatoFechaHora(u.movimiento.fecha)} · ${r.descripcion}',
+          usuario: actor,
+          clienteId: clienteId,
+          datos: {'detalles': detalles});
+      if (r.deudaEliminada) {
+        await tx.execute(Sql.named('delete from contratos where id = @k:uuid'), parameters: {'k': u.contrato.id});
+        await auditar(tx,
+            tipo: 'contrato',
+            accion: 'Deuda eliminada',
+            descripcion: '${u.contrato.etiqueta} · ${cliente.nombre} · sin movimientos',
+            usuario: actor,
+            clienteId: clienteId);
+      } else if (r.reabierta || r.saldada) {
+        await _guardarEstadoContrato(tx, u.contrato);
+        await auditar(tx,
+            tipo: 'contrato',
+            accion: r.reabierta ? 'Deuda reabierta' : 'Deuda saldada',
+            descripcion: '${u.contrato.etiqueta} · ${cliente.nombre} · ${r.reabierta ? 'por eliminación de un movimiento' : 'saldos en cero'}',
+            usuario: actor,
+            clienteId: clienteId);
+      }
+      await marcarCambio(tx, clienteId);
+      return (cliente: (await cargar(tx, [clienteId])).first, reabierta: r.reabierta, saldada: r.saldada, deudaEliminada: r.deudaEliminada);
     });
   }
 }

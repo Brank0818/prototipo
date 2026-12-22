@@ -9,6 +9,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:glp_dominio/glp_dominio.dart';
 import 'package:glp_servidor/glp_servidor.dart';
 import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart';
@@ -202,23 +203,18 @@ void main() {
     expect(j['contratos'][0]['movimientos'], hasLength(1));
   });
 
-  test('pago mayor que la deuda: rechazado; la base de datos también lo impide', () async {
+  test('pago mayor que la deuda: se aplica y el saldo queda negativo con la deuda activa', () async {
     final c = nuevoUuid();
     await enviar(ana, [
       opCliente(c, 'Panadería San José'),
       opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 1000}]),
     ]);
-    final r = await enviar(ana, [opMovimiento(c, [{'concepto': 'pago_dinero', 'monto': 1500}])]);
-    expect(r.single['estado'], 'rechazada');
-    expect(r.single['motivo'], contains('supera la deuda'));
-
-    // Aunque alguien salte las reglas del servidor, el disparador lo frena.
-    final j = await cliente(ana, c);
-    final mov = j['contratos'][0]['movimientos'][0]['id'];
-    await expectLater(
-      bd.pool.runTx((tx) => tx.execute(Sql.named("update movimiento_detalles set concepto = 'pago_dinero' where movimiento_id = @m:uuid"), parameters: {'m': mov})),
-      throwsA(isA<ServerException>()),
-    );
+    final r = await enviar(ana, [opMovimiento(c, [{'concepto': 'pago_dinero', 'monto': 1500}, {'concepto': 'entrega_balon', 'balon': '10', 'cantidad': 1}])]);
+    expect(r.single['estado'], 'aplicada', reason: '${r.single['motivo']}');
+    final cli = Cliente.fromJson(await cliente(ana, c));
+    expect(contratoActivo(cli), isNotNull);
+    expect(saldoCliente(cli).dinero, -500);
+    expect(saldoCliente(cli).balones['10'], -1);
   });
 
   test('documento duplicado sin conexión: se registra sin documento y se avisa', () async {
@@ -229,7 +225,7 @@ void main() {
     expect((await cliente(luis, c))['num_doc'], '');
   });
 
-  test('solo se modifica el último movimiento (con conexión) y puede reabrir la deuda', () async {
+  test('cualquier movimiento se modifica (con conexión) y puede reabrir la deuda', () async {
     final c = nuevoUuid();
     final m1 = nuevoUuid();
     final m2 = nuevoUuid();
@@ -238,31 +234,76 @@ void main() {
       opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 3800}], id: m1),
       opMovimiento(c, [{'concepto': 'pago_dinero', 'monto': 3800}], id: m2),
     ]);
+    // El primero (no es el último): la deuda saldada se reabre.
     var (e, j) = await llamar('PUT', '/clientes/$c/movimientos/$m1', token: ana, cuerpo: {
       'detalles': [{'concepto': 'deuda_dinero', 'monto': 5000}],
     });
-    expect(e, 409);
-    expect(j['error'], contains('último movimiento'));
+    expect(e, 200, reason: '$j');
+    expect(j['reabierta'], isTrue);
 
+    // Pagar de más deja el saldo negativo.
     (e, j) = await llamar('PUT', '/clientes/$c/movimientos/$m2', token: ana, cuerpo: {
       'detalles': [{'concepto': 'pago_dinero', 'monto': 9999}],
     });
-    expect(e, 409);
-    expect(j['error'], contains('supera la deuda'));
+    expect(e, 200, reason: '$j');
+    expect(saldoCliente(Cliente.fromJson((j['cliente'] as Map).cast())).dinero, 5000 - 9999);
 
     (e, j) = await llamar('PUT', '/clientes/$c/movimientos/$m2', token: ana, cuerpo: {
       'detalles': [{'concepto': 'pago_dinero', 'monto': 1000}],
       'notas': 'Pagó solo 10',
     });
     expect(e, 200, reason: '$j');
-    expect(j['reabierta'], isTrue);
 
     // Un trabajador no puede desactivar; un administrador tampoco si hay deuda.
     expect((await llamar('POST', '/clientes/$c/estado', token: ana, cuerpo: {'estado': 'inactivo'})).$1, 403);
     expect((await llamar('POST', '/clientes/$c/estado', token: admin, cuerpo: {'estado': 'inactivo'})).$1, 409);
 
     final (_, aud) = await llamar('GET', '/auditoria?q=modificado', token: admin);
-    expect((aud['registros'] as List).first['descripcion'], contains('antes: Pago efectivo S/ 38.00'));
+    expect((aud['registros'] as List).first['descripcion'], contains('antes: Pago efectivo S/ 99.99'));
+  });
+
+  test('cualquier movimiento se elimina (con conexión): recalcula la deuda y queda en la auditoría', () async {
+    final c = nuevoUuid();
+    final m1 = nuevoUuid();
+    final m2 = nuevoUuid();
+    final m3 = nuevoUuid();
+    await enviar(ana, [
+      opCliente(c, 'Carmen Flores'),
+      opMovimiento(c, [{'concepto': 'deuda_dinero', 'monto': 2000}], id: m1),
+      opMovimiento(c, [{'concepto': 'pago_dinero', 'monto': 500}], id: m2),
+      opMovimiento(c, [{'concepto': 'pago_dinero', 'monto': 1500}], id: m3),
+    ]);
+    final (_, antes) = await llamar('GET', '/sync?desde=0', token: luis);
+    final cursor = antes['cursor'] as int;
+
+    // Quitar un pago intermedio reabre la deuda saldada.
+    var (e, j) = await llamar('DELETE', '/clientes/$c/movimientos/$m2', token: ana);
+    expect(e, 200, reason: '$j');
+    expect(j['reabierta'], isTrue);
+    var cli = Cliente.fromJson((j['cliente'] as Map).cast());
+    expect(saldoCliente(cli).dinero, 500);
+    expect(buscarMovimiento(cli, m2), isNull);
+    expect((await bd.pool.execute(Sql.named('select count(*) from movimiento_detalles where movimiento_id = @m:uuid'), parameters: {'m': m2})).first[0], 0);
+
+    // El cambio llega a los demás dispositivos por /sync.
+    final (_, cambios) = await llamar('GET', '/sync?desde=$cursor', token: luis);
+    expect((cambios['clientes'] as List).map((x) => x['id']), contains(c));
+
+    // Quitar la deuda deja el saldo negativo; quitar el último movimiento elimina también la deuda.
+    (e, j) = await llamar('DELETE', '/clientes/$c/movimientos/$m1', token: ana);
+    expect(e, 200, reason: '$j');
+    expect(saldoCliente(Cliente.fromJson((j['cliente'] as Map).cast())).dinero, -1500);
+    (e, j) = await llamar('DELETE', '/clientes/$c/movimientos/$m3', token: ana);
+    expect(e, 200, reason: '$j');
+    expect(j['deuda_eliminada'], isTrue);
+    cli = Cliente.fromJson((j['cliente'] as Map).cast());
+    expect(cli.contratos, isEmpty);
+
+    expect((await llamar('DELETE', '/clientes/$c/movimientos/$m3', token: ana)).$1, 409);
+    final (_, aud) = await llamar('GET', '/auditoria?q=eliminado', token: admin);
+    final eliminados = [for (final r in aud['registros'] as List) if (r['accion'] == 'Movimiento eliminado') r['descripcion'] as String];
+    expect(eliminados.where((d) => d.contains('CARMEN FLORES')), hasLength(3));
+    expect(eliminados.any((d) => d.contains('Pago efectivo S/ 5.00')), isTrue);
   });
 
   test('sincronización incremental por versión', () async {

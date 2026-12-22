@@ -183,7 +183,10 @@ class Buscador extends StatelessWidget {
   final String pista;
   final ValueChanged<String> alCambiar;
   final ValueChanged<String>? alEnviar;
-  const Buscador({super.key, required this.controller, required this.pista, required this.alCambiar, this.alEnviar});
+
+  /// Al pulsar la «x» (después de vaciar el texto y avisar a [alCambiar]).
+  final VoidCallback? alLimpiar;
+  const Buscador({super.key, required this.controller, required this.pista, required this.alCambiar, this.alEnviar, this.alLimpiar});
 
   @override
   Widget build(BuildContext context) => Entrada(
@@ -213,6 +216,7 @@ class Buscador extends StatelessWidget {
                       onTap: () {
                         controller.clear();
                         alCambiar('');
+                        alLimpiar?.call();
                       },
                       child: const SizedBox(width: 32, height: 32, child: Center(child: Icono(Ic.close, tamano: 15))),
                     ),

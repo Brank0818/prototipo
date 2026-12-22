@@ -64,8 +64,8 @@ class ServicioAvisos {
         final s = situacion(c);
         if (!s.conDeuda || s.activo == null) continue;
         final partes = [
-          if (s.saldo.dinero > 0) formatoSoles(s.saldo.dinero),
-          if (s.saldo.totalBalones > 0) plural(s.saldo.totalBalones, 'balón', 'balones'),
+          if (s.saldo.dinero != 0) formatoSoles(s.saldo.dinero),
+          if (s.saldo.totalBalones != 0) plural(s.saldo.totalBalones, 'balón', 'balones'),
         ];
         final clave = 'deuda_antigua:${s.activo!.id}:${s.ultimoMovimientoEn!.millisecondsSinceEpoch}';
         final antes = await tx.execute(Sql.named('select count(*) from notificaciones where clave = @c'), parameters: {'c': clave});

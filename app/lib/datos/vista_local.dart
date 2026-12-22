@@ -6,8 +6,8 @@ import 'almacen.dart';
 typedef VistaLocal = ({Map<String, Cliente> clientes, Map<String, String> conflictos});
 
 /// Aplica en orden las operaciones sin enviar sobre la copia del servidor, con las mismas
-/// reglas del dominio que usa el servidor. Así se trabaja sin conexión y los saldos nunca
-/// quedan negativos en el dispositivo.
+/// reglas del dominio que usa el servidor. Así se trabaja sin conexión con los mismos saldos
+/// que calculará el servidor.
 ///
 /// Las operaciones que ya están en la copia se saltan (por su id). Las que ya no pasan las
 /// reglas con los datos actuales quedan en `conflictos` (probablemente se rechazarán).

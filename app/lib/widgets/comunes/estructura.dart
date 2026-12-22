@@ -127,7 +127,10 @@ class OpcionMenu {
   final String etiqueta;
   final List<Forma> icono;
   final VoidCallback accion;
-  const OpcionMenu(this.etiqueta, this.icono, this.accion);
+
+  /// Acción destructiva (eliminar): icono y texto en rojo.
+  final bool peligro;
+  const OpcionMenu(this.etiqueta, this.icono, this.accion, {this.peligro = false});
 }
 
 /// `ui.layout`: barra superior + contenido desplazable (+ botón flotante y barra inferior).
@@ -306,11 +309,13 @@ class _CajaIcono extends StatelessWidget {
   }
 }
 
-/// `.kebab` + `.menu`: opciones de la pantalla (solo el detalle del cliente tiene menú).
+/// `.kebab` + `.menu`: opciones de la pantalla (solo el detalle del cliente tiene menú en la
+/// barra superior) o, [pequeno], de cada movimiento de su historial.
 class MenuKebab extends StatelessWidget {
   final List<OpcionMenu> opciones;
   final String? titulo;
-  const MenuKebab({super.key, required this.opciones, this.titulo});
+  final bool pequeno;
+  const MenuKebab({super.key, required this.opciones, this.titulo, this.pequeno = false});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -325,8 +330,8 @@ class MenuKebab extends StatelessWidget {
           data: Theme.of(context).copyWith(highlightColor: _resaltado),
           child: PopupMenuButton<VoidCallback>(
           tooltip: '',
-          offset: const Offset(0, 48),
-          constraints: const BoxConstraints.tightFor(width: 268),
+          offset: Offset(0, pequeno ? 38 : 48),
+          constraints: BoxConstraints.tightFor(width: pequeno ? 200 : 268),
           onSelected: (accion) => accion(),
           itemBuilder: (_) => [
             if (titulo != null)
@@ -343,15 +348,16 @@ class MenuKebab extends StatelessWidget {
                 height: 42,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(children: [
-                  Icono(o.icono, tamano: 18, color: Colores.texto2),
+                  Icono(o.icono, tamano: 18, color: o.peligro ? Colores.rojo : Colores.texto2),
                   const SizedBox(width: 12),
-                  Flexible(child: Text(o.etiqueta, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Colores.texto2))),
+                  Flexible(
+                      child: Text(o.etiqueta, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: o.peligro ? Colores.rojo : Colores.texto2))),
                 ]),
               ),
           ],
           // El InkWell es del PopupMenuButton: círculo y resaltado como el botón de atrás.
-          borderRadius: BorderRadius.circular(20),
-          child: const _CajaIcono(Ic.kebab, redondo: true),
+          borderRadius: BorderRadius.circular(pequeno ? 17 : 20),
+          child: _CajaIcono(Ic.kebab, redondo: true, pequeno: pequeno),
         ),
         ),
         ),

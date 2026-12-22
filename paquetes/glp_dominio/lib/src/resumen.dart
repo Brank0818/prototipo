@@ -105,7 +105,8 @@ class ReporteDeudas {
   int get clientes => filas.length;
 }
 
-/// Clientes con deuda pendiente (dinero o balones), en orden alfabético, y los totales.
+/// Clientes con deuda pendiente (dinero o balones), por tiempo de deuda (el que lleva más
+/// tiempo sin movimientos primero, como la lista de clientes), y los totales.
 ReporteDeudas reporteDeudas(List<Cliente> todos) {
   final total = Saldo();
   final filas = <FilaReporte>[];
@@ -118,6 +119,9 @@ ReporteDeudas reporteDeudas(List<Cliente> todos) {
     }
     filas.add(FilaReporte(c, s.saldo, s.ultimoMovimientoEn, ultimoMovimiento(c)?.responsable ?? ''));
   }
-  filas.sort((a, b) => compararNombres(a.cliente.nombre, b.cliente.nombre));
+  filas.sort((a, b) {
+    final porTiempo = a.ultimoMovimientoEn!.compareTo(b.ultimoMovimientoEn!);
+    return porTiempo != 0 ? porTiempo : compararNombres(a.cliente.nombre, b.cliente.nombre);
+  });
   return ReporteDeudas(filas, total);
 }

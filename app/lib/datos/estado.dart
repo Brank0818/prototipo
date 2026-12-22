@@ -428,7 +428,7 @@ class EstadoApp extends ChangeNotifier {
     await _guardarDelServidor((r['cliente'] as Map).cast());
   }
 
-  /// Modifica el último movimiento del cliente. Devuelve (reabierta, saldada).
+  /// Modifica un movimiento del cliente (cualquiera ya enviado). Devuelve (reabierta, saldada).
   Future<(bool, bool)> editarMovimiento(String clienteId, String movimientoId, List<Detalle> detalles, String notas) async {
     final c = _clientes[clienteId];
     if (c == null) throw const Fallo('El cliente no existe.');
@@ -441,6 +441,19 @@ class EstadoApp extends ChangeNotifier {
         }));
     await _guardarDelServidor((r['cliente'] as Map).cast());
     return (r['reabierta'] == true, r['saldada'] == true);
+  }
+
+  /// Elimina un movimiento del cliente (cualquiera ya enviado); si era el único de su deuda,
+  /// también se elimina la deuda. Devuelve (reabierta, saldada, deuda eliminada).
+  Future<(bool, bool, bool)> eliminarMovimiento(String clienteId, String movimientoId) async {
+    final c = _clientes[clienteId];
+    if (c == null) throw const Fallo('El cliente no existe.');
+    final chk = comprobarEliminacionMovimiento(c, movimientoId);
+    if (!chk.ok) throw Fallo(chk.error!);
+    await _exigirSinCola(clienteId);
+    final r = await enLineaObligatorio((api) => api.delete('/clientes/$clienteId/movimientos/$movimientoId'));
+    await _guardarDelServidor((r['cliente'] as Map).cast());
+    return (r['reabierta'] == true, r['saldada'] == true, r['deuda_eliminada'] == true);
   }
 
   /* ======================= Sincronización ======================= */

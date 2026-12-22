@@ -102,8 +102,14 @@ void main() {
     expect(saldoCliente(lucia.cliente(id)!).dinero, 3000);
     expect(saldoCliente(lucia.cliente(id)!).balones['10'], 0);
 
-    // Ningún saldo puede quedar negativo, tampoco al editar.
-    await expectLater(lucia.editarMovimiento(id, mov.id, [const Detalle.dinero(pagoDinero, 1)], ''), throwsA(isA<Fallo>()));
+    // El saldo puede quedar negativo al editar.
+    await lucia.editarMovimiento(id, mov.id, [const Detalle.dinero(pagoDinero, 100)], '');
+    expect(saldoCliente(lucia.cliente(id)!).dinero, -100);
+
+    // Eliminar su único movimiento elimina también la deuda.
+    final (_, _, deudaEliminada) = await lucia.eliminarMovimiento(id, mov.id);
+    expect(deudaEliminada, isTrue);
+    expect(lucia.cliente(id)!.contratos, isEmpty);
   });
 
   test('los trabajadores ven la auditoría de movimientos y deudas; los administradores, toda', () async {

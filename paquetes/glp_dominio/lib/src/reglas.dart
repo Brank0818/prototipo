@@ -1,10 +1,10 @@
 /// Reglas de negocio (equivale a js/domain.js del prototipo).
 ///
 /// - Los saldos nunca se guardan: se calculan con [saldoContrato].
-/// - Ningún saldo puede quedar negativo ([comprobarLimites]).
+/// - Los saldos pueden quedar negativos (el cliente pagó o devolvió de más).
 /// - Como máximo una deuda activa por cliente; se salda sola cuando todos los
-///   saldos llegan a cero y una deuda saldada no admite movimientos.
-/// - Solo el último movimiento del cliente puede modificarse.
+///   saldos llegan a cero y una deuda saldada no admite movimientos nuevos.
+/// - Cualquier movimiento ya enviado al servidor puede modificarse o eliminarse.
 library;
 
 import 'catalogos.dart';
@@ -23,6 +23,9 @@ class Saldo {
 
   bool get esCero => dinero == 0 && balones.values.every((v) => v == 0);
   int get totalBalones => balones.values.fold(0, (a, b) => a + b);
+
+  /// Algún saldo de balones distinto de cero (debe balones o tiene balones a favor).
+  bool get hayBalones => balones.values.any((v) => v != 0);
 
   void aplicar(Detalle d) {
     final c = d.info;
@@ -100,47 +103,12 @@ Situacion situacion(Cliente cliente) {
   );
 }
 
-/* ======================= Límites ======================= */
+/* ======================= Saldos tras un movimiento ======================= */
 
-class Limites {
-  final String? error;
-
-  /// Todos los saldos quedarán en cero (la deuda se saldará).
-  final bool saldara;
-  const Limites.ok(this.saldara) : error = null;
-  const Limites.error(String this.error) : saldara = false;
-  bool get ok => error == null;
-}
-
-/// Ningún saldo puede quedar negativo: no se puede pagar ni devolver más de lo adeudado.
-/// [actual]: saldo antes del movimiento; [detalles]: conceptos del movimiento.
-Limites comprobarLimites(Saldo actual, List<Detalle> detalles) {
-  final disponible = actual.copia();
-  final salida = Saldo();
-  for (final d in detalles) {
-    final c = d.info;
-    if (c.esDinero) {
-      if (c.esDeuda) {
-        disponible.dinero += d.monto!;
-      } else {
-        salida.dinero += d.monto!;
-      }
-    } else {
-      final destino = c.esDeuda ? disponible : salida;
-      destino.balones[d.balon!] = destino.balones[d.balon!]! + d.cantidad!;
-    }
-  }
-  if (salida.dinero > disponible.dinero) {
-    return Limites.error('El pago (${formatoSoles(salida.dinero)}) supera la deuda de dinero (${formatoSoles(disponible.dinero)}).');
-  }
-  for (final id in idsBalones) {
-    if (salida.balones[id]! > disponible.balones[id]!) {
-      return Limites.error('La entrega de balones de $id kg (${salida.balones[id]}) supera los pendientes (${disponible.balones[id]}).');
-    }
-  }
-  final saldara = disponible.dinero == salida.dinero && idsBalones.every((id) => disponible.balones[id] == salida.balones[id]);
-  return Limites.ok(saldara);
-}
+/// Los saldos pueden quedar negativos: si el cliente paga o devuelve más de lo que debe,
+/// la deuda sigue activa con saldo a favor del cliente. Devuelve si, con [detalles] sumados
+/// a [actual], todos los saldos quedan en cero (la deuda se saldará).
+bool saldaraCon(Saldo actual, List<Detalle> detalles) => (actual.copia()..sumar(detalles)).esCero;
 
 /* ======================= Clientes ======================= */
 
@@ -319,9 +287,8 @@ Comprobacion comprobarMovimiento(Cliente cliente, List<Detalle> detalles, String
   if (activo == null && !incluyeDeuda) {
     return const Comprobacion.error('El cliente no tiene una deuda activa. Solo puedes registrar pagos o entregas cuando existe una deuda.');
   }
-  final limites = comprobarLimites(activo == null ? Saldo() : saldoContrato(activo), detalles);
-  if (!limites.ok) return Comprobacion.error(limites.error!);
-  return Comprobacion.ok(activo: activo, abriraDeuda: activo == null, saldara: limites.saldara);
+  final saldara = saldaraCon(activo == null ? Saldo() : saldoContrato(activo), detalles);
+  return Comprobacion.ok(activo: activo, abriraDeuda: activo == null, saldara: saldara);
 }
 
 class ResultadoMovimiento {
@@ -353,10 +320,9 @@ ResultadoMovimiento aplicarMovimiento(Cliente cliente, Movimiento movimiento, {r
   return ResultadoMovimiento(contrato, movimiento, abierta, saldada);
 }
 
-/* ======================= Modificación del último movimiento ======================= */
+/* ======================= Modificación y eliminación de movimientos ======================= */
 
 /// Último movimiento del cliente (el aplicado más tarde), en cualquiera de sus deudas.
-/// Es el único que puede modificarse.
 Movimiento? ultimoMovimiento(Cliente cliente) {
   Movimiento? ultimo;
   for (final c in cliente.contratos) {
@@ -417,28 +383,48 @@ String? comprobarEliminacionContrato(Cliente cliente, String contratoId) {
   return null;
 }
 
-/// Comprueba si el movimiento puede modificarse con los nuevos conceptos (sin guardar nada).
-ComprobacionEdicion comprobarEdicion(Cliente cliente, String movimientoId, List<Detalle> detalles, String notas) {
-  if (!cliente.activo) return const ComprobacionEdicion.error('El cliente está desactivado. Reactívalo para modificar movimientos.');
+/// Busca un movimiento que pueda modificarse o eliminarse: cliente activo y movimiento ya en el servidor.
+ComprobacionEdicion _movimientoModificable(Cliente cliente, String movimientoId, String accion) {
+  if (!cliente.activo) return ComprobacionEdicion.error('El cliente está desactivado. Reactívalo para $accion movimientos.');
   final u = buscarMovimiento(cliente, movimientoId);
   if (u == null) return const ComprobacionEdicion.error('El movimiento no existe.');
-  if (!identical(u.movimiento, ultimoMovimiento(cliente))) {
-    return const ComprobacionEdicion.error('Solo se puede modificar el último movimiento del cliente.');
-  }
+  if (u.movimiento.pendiente) return const ComprobacionEdicion.error('El movimiento aún no se envió al servidor.');
+  return ComprobacionEdicion.ok(u);
+}
+
+/// Una deuda saldada que vuelve a tener saldo se reabre, pero solo si el cliente no tiene otra activa.
+String? _choqueAlReabrir(Cliente cliente, Contrato contrato, {required bool quedaEnCero}) {
+  if (contrato.activo || quedaEnCero) return null;
+  final activo = contratoActivo(cliente);
+  if (activo == null || identical(activo, contrato)) return null;
+  return 'El cliente ya tiene la deuda activa ${activo.etiqueta}; solo puede haber una deuda activa a la vez.';
+}
+
+/// Comprueba si el movimiento puede modificarse con los nuevos conceptos (sin guardar nada).
+/// Cualquier movimiento del cliente puede modificarse; los saldos pueden quedar negativos.
+ComprobacionEdicion comprobarEdicion(Cliente cliente, String movimientoId, List<Detalle> detalles, String notas) {
+  final chk = _movimientoModificable(cliente, movimientoId, 'modificar');
+  if (!chk.ok) return chk;
+  final u = chk.ubicacion!;
   final invalido = validarDetalles(detalles);
   if (invalido != null) return ComprobacionEdicion.error(invalido);
   if (notas.length > maxNotas) return const ComprobacionEdicion.error('Las observaciones no pueden superar $maxNotas caracteres.');
 
-  /* Saldo de la deuda sin este movimiento (es el último, así que todos los demás son anteriores). */
-  final limites = comprobarLimites(saldoContrato(u.contrato, excluir: u.movimiento), detalles);
-  if (!limites.ok) return ComprobacionEdicion.error(limites.error!);
+  final cero = saldaraCon(saldoContrato(u.contrato, excluir: u.movimiento), detalles);
+  final choque = _choqueAlReabrir(cliente, u.contrato, quedaEnCero: cero);
+  return choque == null ? chk : ComprobacionEdicion.error(choque);
+}
 
-  final reabrira = !u.contrato.activo && !limites.saldara;
-  final activo = contratoActivo(cliente);
-  if (reabrira && activo != null && !identical(activo, u.contrato)) {
-    return ComprobacionEdicion.error('El cliente ya tiene la deuda activa ${activo.etiqueta}; solo puede haber una deuda activa a la vez.');
-  }
-  return ComprobacionEdicion.ok(u);
+/// Comprueba si el movimiento puede eliminarse (sin guardar nada). Si era el único de su
+/// deuda, la deuda también se elimina.
+ComprobacionEdicion comprobarEliminacionMovimiento(Cliente cliente, String movimientoId) {
+  final chk = _movimientoModificable(cliente, movimientoId, 'eliminar');
+  if (!chk.ok) return chk;
+  final u = chk.ubicacion!;
+  final quedaVacia = u.contrato.movimientos.length == 1;
+  final cero = quedaVacia || saldoContrato(u.contrato, excluir: u.movimiento).esCero;
+  final choque = _choqueAlReabrir(cliente, u.contrato, quedaEnCero: cero);
+  return choque == null ? chk : ComprobacionEdicion.error(choque);
 }
 
 class ResultadoEdicion {
@@ -453,29 +439,61 @@ class ResultadoEdicion {
 /// recalcula: una deuda saldada que deja de estar en cero se reabre; una
 /// activa que queda en cero se salda. Debe llamarse después de [comprobarEdicion].
 ResultadoEdicion aplicarEdicion(Ubicacion u, List<Detalle> detalles, String notas, {required String usuario, required DateTime fecha}) {
-  String describir(Movimiento m) => describirDetalles(m.detalles) + (m.notas.isNotEmpty ? ' («${m.notas}»)' : '');
-  final antes = describir(u.movimiento);
+  final antes = describirMovimiento(u.movimiento);
   u.movimiento.detalles = List.of(detalles);
   u.movimiento.notas = notas;
-  final ahora = describir(u.movimiento);
-
-  final cero = saldoContrato(u.contrato).esCero;
-  final reabierta = !u.contrato.activo && !cero;
-  final saldada = u.contrato.activo && cero;
-  if (reabierta) {
-    u.contrato.estado = estadoActivo;
-    u.contrato.canceladoEn = null;
-    u.contrato.canceladoPor = null;
-    u.contrato.reabiertoEn = fecha;
-    u.contrato.reabiertoPor = usuario;
-  }
-  if (saldada) {
-    u.contrato.estado = estadoCancelado;
-    u.contrato.canceladoEn = fecha;
-    u.contrato.canceladoPor = usuario;
-  }
+  final ahora = describirMovimiento(u.movimiento);
+  final (reabierta, saldada) = _recalcularEstado(u.contrato, usuario, fecha);
   return ResultadoEdicion(reabierta, saldada, antes, ahora);
 }
+
+class ResultadoEliminacion {
+  final bool reabierta;
+  final bool saldada;
+
+  /// Era el único movimiento de su deuda: la deuda también se eliminó.
+  final bool deudaEliminada;
+
+  /// Conceptos y observaciones del movimiento eliminado (para la auditoría).
+  final String descripcion;
+  const ResultadoEliminacion(this.reabierta, this.saldada, this.deudaEliminada, this.descripcion);
+}
+
+/// Quita el movimiento de su deuda y recalcula como [aplicarEdicion]; si la deuda queda
+/// sin movimientos, se quita del cliente. Debe llamarse después de [comprobarEliminacionMovimiento].
+ResultadoEliminacion aplicarEliminacionMovimiento(Cliente cliente, Ubicacion u, {required String usuario, required DateTime fecha}) {
+  final descripcion = describirMovimiento(u.movimiento);
+  u.contrato.movimientos.remove(u.movimiento);
+  if (u.contrato.movimientos.isEmpty) {
+    cliente.contratos.remove(u.contrato);
+    return ResultadoEliminacion(false, false, true, descripcion);
+  }
+  final (reabierta, saldada) = _recalcularEstado(u.contrato, usuario, fecha);
+  return ResultadoEliminacion(reabierta, saldada, false, descripcion);
+}
+
+/// Una deuda saldada que deja de estar en cero se reabre; una activa que queda en cero se salda.
+(bool reabierta, bool saldada) _recalcularEstado(Contrato k, String usuario, DateTime fecha) {
+  final cero = saldoContrato(k).esCero;
+  final reabierta = !k.activo && !cero;
+  final saldada = k.activo && cero;
+  if (reabierta) {
+    k.estado = estadoActivo;
+    k.canceladoEn = null;
+    k.canceladoPor = null;
+    k.reabiertoEn = fecha;
+    k.reabiertoPor = usuario;
+  }
+  if (saldada) {
+    k.estado = estadoCancelado;
+    k.canceladoEn = fecha;
+    k.canceladoPor = usuario;
+  }
+  return (reabierta, saldada);
+}
+
+/// Conceptos y observaciones de un movimiento (para la auditoría).
+String describirMovimiento(Movimiento m) => describirDetalles(m.detalles) + (m.notas.isNotEmpty ? ' («${m.notas}»)' : '');
 
 /// Texto legible de unos conceptos (para la auditoría).
 String describirDetalles(List<Detalle> detalles) => detalles.map((d) {
@@ -530,13 +548,14 @@ Agrupados agruparClientes(Iterable<Cliente> clientes) {
 
 /// Filtros de la lista de clientes (se pueden combinar). No son exclusivos: «Balones» muestra a quien
 /// debe balones aunque también deba dinero, y «Dinero» a quien debe dinero aunque también deba balones.
+/// Un saldo negativo (a favor del cliente) también cuenta: es una deuda negativa.
 /// Los filtros activos se suman: aparece quien cumpla cualquiera de ellos (p. ej. «Balones» + «Más de 3 días»
 /// muestra a quien debe balones y también a quien lleva más de 3 días con deuda). Sin deuda no pasa ninguno.
 class FiltrosDeuda {
-  /// Debe balones (de cualquier tipo), deba o no dinero.
+  /// Saldo de balones (de cualquier tipo) distinto de cero, deba o no dinero.
   final bool soloBalones;
 
-  /// Debe dinero, deba o no balones.
+  /// Saldo de dinero distinto de cero, deba o no balones.
   final bool soloDinero;
 
   /// Su último movimiento tiene más de [diasAntiguedad] días.
@@ -556,8 +575,8 @@ class FiltrosDeuda {
     if (!s.conDeuda) return false;
     final b = s.saldo;
     final desde = s.ultimoMovimientoEn;
-    return (soloBalones && b.totalBalones > 0) ||
-        (soloDinero && b.dinero > 0) ||
+    return (soloBalones && b.hayBalones) ||
+        (soloDinero && b.dinero != 0) ||
         (antiguos && desde != null && ahora.difference(desde) > const Duration(days: diasAntiguedad));
   }
 

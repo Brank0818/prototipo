@@ -13,7 +13,8 @@ import 'movimiento.dart';
 /// acordeones con su historial (tocar la tarjeta del nombre abre los datos). Llamar (si tiene
 /// teléfono), Ver datos, Editar, Desactivar (solo administradores) o Reactivar y
 /// (solo administradores, cliente desactivado) Eliminar están en el menú kebab.
-/// Solo el último movimiento del cliente tiene el botón Editar (requiere conexión).
+/// Cada movimiento ya enviado tiene, con el cliente activo, su propio menú kebab a la derecha
+/// con Editar y Eliminar (requieren conexión).
 /// Tocar o mantener pulsado un movimiento muestra lo que se debía justo después de él.
 /// Un administrador elimina una deuda saldada manteniendo pulsada su cabecera.
 class PantallaDetalleCliente extends StatelessWidget {
@@ -40,7 +41,6 @@ class PantallaDetalleCliente extends StatelessWidget {
       );
     }
     final contratos = [...c.contratos]..sort((a, b) => b.creadoEn.compareTo(a.creadoEn));
-    final ultimo = c.activo ? ultimoMovimiento(c) : null;
     final abierto = (contratoActivo(c) ?? (contratos.isEmpty ? null : contratos.first))?.id;
 
     return Pantalla(
@@ -65,7 +65,7 @@ class PantallaDetalleCliente extends StatelessWidget {
         if (contratos.isEmpty) const EstadoVacio(icono: Ic.file, titulo: 'Sin deudas'),
         for (final (i, k) in contratos.indexed) ...[
           if (i > 0) const SizedBox(height: 10),
-          _Deuda(k, key: ValueKey(k.id), abierta: k.id == abierto, ultimoId: ultimo?.id, clienteId: c.id),
+          _Deuda(k, key: ValueKey(k.id), abierta: k.id == abierto, clienteActivo: c.activo, clienteId: c.id),
         ],
       ],
     );
@@ -206,9 +206,9 @@ class _FichaSaldo extends StatelessWidget {
 class _Deuda extends StatefulWidget {
   final Contrato k;
   final bool abierta;
-  final String? ultimoId;
+  final bool clienteActivo;
   final String clienteId;
-  const _Deuda(this.k, {super.key, required this.abierta, required this.ultimoId, required this.clienteId});
+  const _Deuda(this.k, {super.key, required this.abierta, required this.clienteActivo, required this.clienteId});
   @override
   State<_Deuda> createState() => _DeudaState();
 }
@@ -322,7 +322,7 @@ class _DeudaState extends State<_Deuda> {
               if (movimientos.isEmpty)
                 const EstadoVacio(icono: Ic.history, titulo: 'Sin movimientos')
               else
-                ListaPunteada([for (final m in movimientos) _Movimiento(m, contrato: k, editable: m.id == widget.ultimoId, clienteId: widget.clienteId)]),
+                ListaPunteada([for (final m in movimientos) _Movimiento(m, contrato: k, editable: widget.clienteActivo, clienteId: widget.clienteId)]),
             ]),
           ),
       ]),
@@ -330,7 +330,8 @@ class _DeudaState extends State<_Deuda> {
   }
 }
 
-/// `.mov`: fecha, responsable, conceptos y observaciones.
+/// `.mov`: fecha, responsable, conceptos y observaciones; con [editable] (cliente activo) y ya
+/// enviado, un menú kebab a la derecha para editarlo o eliminarlo.
 class _Movimiento extends StatelessWidget {
   final Movimiento m;
   final Contrato contrato;
@@ -348,9 +349,32 @@ class _Movimiento extends StatelessWidget {
         Text('Saldo', style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
         const SizedBox(height: 2),
         Text(formatoSoles(s.dinero), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w300, height: 1.15)),
-        if (s.totalBalones > 0) ...[const SizedBox(height: 10), FichasBalones(s)],
+        if (s.hayBalones) ...[const SizedBox(height: 10), FichasBalones(s)],
       ]),
     );
+  }
+
+  void _editar(BuildContext context) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaMovimiento(clienteId: clienteId, movimientoId: m.id)));
+
+  /// Pide confirmación y elimina el movimiento (requiere conexión).
+  Future<void> _eliminar(BuildContext context) async {
+    final e = context.read<EstadoApp>();
+    final unico = contrato.movimientos.length == 1;
+    final ok = await confirmar(context,
+        titulo: '¿Eliminar movimiento?',
+        mensaje: 'Se borrará el movimiento del ${formatoFechaHora(m.fecha)} (${describirDetalles(m.detalles)}) y se recalcularán los saldos'
+            '${unico ? '; es el único de su deuda, así que la deuda también se eliminará' : ''}. '
+            'Quedará constancia en la auditoría. No se puede deshacer y requiere conexión.',
+        aceptar: 'Eliminar',
+        icono: Ic.trash);
+    if (!ok || !context.mounted) return;
+    // Al eliminarlo, este movimiento (y quizá su deuda) sale de la lista: el aviso va con el contexto del navegador.
+    final pantalla = Navigator.of(context).context;
+    final r = await intentar(context, () => e.eliminarMovimiento(clienteId, m.id), tituloError: 'No se pudo eliminar');
+    if (r == null || !pantalla.mounted) return;
+    final (reabierta, saldada, deudaEliminada) = r;
+    avisar(pantalla, 'Movimiento eliminado${deudaEliminada ? ' · deuda eliminada' : reabierta ? ' · deuda reabierta' : saldada ? ' · deuda saldada' : ''}');
   }
 
   @override
@@ -363,7 +387,7 @@ class _Movimiento extends StatelessWidget {
       child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        // Fecha y responsable (pasan a dos líneas si no caben); el botón Editar, siempre a la derecha.
+        // Fecha y responsable (pasan a dos líneas si no caben); el menú kebab, siempre a la derecha.
         Row(children: [
           Expanded(
             child: Wrap(
@@ -383,8 +407,11 @@ class _Movimiento extends StatelessWidget {
             ),
           ),
           if (editar) ...[
-            const SizedBox(width: 8),
-            _BotonEditar(() => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaMovimiento(clienteId: clienteId, movimientoId: m.id)))),
+            const SizedBox(width: 4),
+            MenuKebab(pequeno: true, opciones: [
+              OpcionMenu('Editar', Ic.pencil, () => _editar(context)),
+              OpcionMenu('Eliminar', Ic.trash, () => _eliminar(context), peligro: true),
+            ]),
           ],
         ]),
         const SizedBox(height: 10),
@@ -404,36 +431,6 @@ class _Movimiento extends StatelessWidget {
             ]),
           ),
       ]),
-      ),
-    );
-  }
-}
-
-/// `.mov-edit`: botón discreto junto al responsable.
-class _BotonEditar extends StatelessWidget {
-  final VoidCallback alPulsar;
-  const _BotonEditar(this.alPulsar);
-
-  @override
-  Widget build(BuildContext context) {
-    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: Colores.linea2));
-    return Material(
-      color: Colors.transparent,
-      shape: forma,
-      child: InkWell(
-        customBorder: forma,
-        onTap: alPulsar,
-        child: SizedBox(
-          height: 26,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 9),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icono(Ic.pencil, tamano: 13, color: Colores.texto2),
-              SizedBox(width: 5),
-              Text('Editar', style: TextStyle(fontSize: 12, color: Colores.texto2)),
-            ]),
-          ),
-        ),
       ),
     );
   }

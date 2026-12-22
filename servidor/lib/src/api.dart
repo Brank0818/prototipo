@@ -127,6 +127,10 @@ class Api {
       final r = await clientes.editarMovimiento(req.actor, id, mid, detalles, texto(j, 'notas'));
       return json({'cliente': r.cliente.toJson(), 'reabierta': r.reabierta, 'saldada': r.saldada});
     });
+    r.delete('/clientes/<id>/movimientos/<mid>', (Request req, String id, String mid) async {
+      final r = await clientes.eliminarMovimiento(req.actor, id, mid);
+      return json({'cliente': r.cliente.toJson(), 'reabierta': r.reabierta, 'saldada': r.saldada, 'deuda_eliminada': r.deudaEliminada});
+    });
 
     /* ---------- Auditoría (administradores: todo; trabajadores: movimientos y deudas) ---------- */
     r.get('/auditoria', (Request req) async {

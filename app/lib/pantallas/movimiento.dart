@@ -12,8 +12,8 @@ import 'detalle_cliente.dart';
 /// columna de deudas («Debe efectivo», «Debe balon(es)») y columna de pagos
 /// («Pago efectivo», «Entrega balon(es)»). Solo se combinan conceptos de la misma
 /// columna; la regla está en el dominio (`validarDetalles`).
-/// Con [movimientoId] modifica el último movimiento del cliente (solo con conexión);
-/// la modificación no se señala en pantalla, solo queda en la auditoría.
+/// Con [movimientoId] modifica ese movimiento del cliente (cualquiera ya enviado, solo con
+/// conexión); la modificación no se señala en pantalla, solo queda en la auditoría.
 class PantallaMovimiento extends StatefulWidget {
   final String clienteId;
   final String? movimientoId;
@@ -53,7 +53,7 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
     final c = context.read<EstadoApp>().cliente(widget.clienteId);
     if (_editando && c != null) {
       final u = buscarMovimiento(c, widget.movimientoId!);
-      if (u != null && identical(u.movimiento, ultimoMovimiento(c))) {
+      if (u != null && !u.movimiento.pendiente) {
         _objetivo = u;
         for (final d in u.movimiento.detalles) {
           _seleccion.add(d.concepto);
@@ -181,7 +181,7 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
     final List<Widget> cuerpo;
     Widget? pie;
     if (_editando && c.activo && _objetivo == null) {
-      cuerpo = [banner, EstadoVacio(icono: Ic.alert, titulo: 'No se puede modificar', mensaje: 'Solo se puede modificar el último movimiento del cliente.', accion: verDetalle)];
+      cuerpo = [banner, EstadoVacio(icono: Ic.alert, titulo: 'No se puede modificar', mensaje: 'El movimiento no existe o aún no se envió al servidor.', accion: verDetalle)];
     } else if (!c.activo) {
       cuerpo = [
         banner,
@@ -324,7 +324,7 @@ class _Banner extends StatelessWidget {
               // Mini resumen en una fila: balones a la izquierda, saldo a la derecha (si no caben, se reducen).
               Row(children: [
                 Expanded(
-                  child: saldo.totalBalones > 0
+                  child: saldo.hayBalones
                       ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: FichasBalones(saldo, unaFila: true, sobreHeroe: true))
                       : const SizedBox.shrink(),
                 ),

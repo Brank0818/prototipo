@@ -44,6 +44,10 @@ Future<EstadoApp> estadoSinConexion(String rol, {http.Client? servidor}) async {
 
 Widget app(EstadoApp e) => ChangeNotifierProvider.value(value: e, child: MaterialApp(theme: temaGlp(), home: const PantallaInicio()));
 
+/// El kebab de la barra superior (cada movimiento tiene además el suyo, pequeño).
+final kebabCliente = find.byWidgetPredicate((w) => w is MenuKebab && !w.pequeno);
+final kebabMovimiento = find.byWidgetPredicate((w) => w is MenuKebab && w.pequeno);
+
 void main() {
   testWidgets('el trabajador ve la auditoría solo de movimientos y deudas', (t) async {
     await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
@@ -82,7 +86,7 @@ void main() {
     await t.pumpWidget(app(await estadoSinConexion(rolAdmin)));
     await t.tap(find.text('ROSA QUISPE'));
     await t.pumpAndSettle();
-    final kebab = find.byType(MenuKebab);
+    final kebab = kebabCliente;
     final atras = find.byWidgetPredicate((w) => w is BotonIcono && w.icono == Ic.back);
     // El InkWell del menú pinta en un Material transparente propio (sobre el fondo de la barra).
     final tinta = find.descendant(of: kebab, matching: find.byType(InkWell)).first;
@@ -107,7 +111,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('45781236'), findsNothing);
 
-    await t.tap(find.byType(MenuKebab));
+    await t.tap(kebabCliente);
     await t.pumpAndSettle();
     expect(find.text('Ver datos'), findsOneWidget);
     expect(find.text('Desactivar'), findsNothing);
@@ -209,18 +213,11 @@ void main() {
     await t.tap(find.text('Nuevo movimiento'));
     await t.pumpAndSettle();
 
-    // Pago mayor que la deuda: no se permite.
+    // Pago mayor que la deuda: se permite y el saldo queda negativo.
     await t.tap(find.text('Pago efectivo'));
     await t.pump();
     final importe = find.descendant(of: find.widgetWithText(Campo, 'Importe'), matching: find.byType(TextField));
     await t.enterText(importe, '150');
-    await t.tap(find.text('Guardar movimiento'));
-    await t.pumpAndSettle();
-    expect(find.textContaining('supera la deuda de dinero'), findsOneWidget); // en ventana emergente
-    await t.tap(find.text('Entendido'));
-    await t.pumpAndSettle();
-
-    await t.enterText(importe, '50');
     await t.tap(find.text('Guardar movimiento'));
     await t.pumpAndSettle();
     expect(find.text('¿Registrar movimiento?'), findsOneWidget);
@@ -231,8 +228,8 @@ void main() {
     await t.pumpAndSettle();
 
     expect(e.enCola, hasLength(1));
-    expect(saldoCliente(e.cliente('c1')!).dinero, 7000);
-    expect(find.text('S/ 70.00'), findsOneWidget);
+    expect(saldoCliente(e.cliente('c1')!).dinero, -3000);
+    expect(find.text('− S/ 30.00'), findsOneWidget);
     expect(find.byType(PuntoPendiente), findsWidgets);
     expect(find.text('Sin enviar'), findsNothing);
   });
@@ -247,7 +244,7 @@ void main() {
     await t.pumpAndSettle();
 
     // Kebab: opciones del cliente, sin mini perfil; «Eliminar» solo con el cliente desactivado.
-    await t.tap(find.byType(MenuKebab));
+    await t.tap(kebabCliente);
     await t.pumpAndSettle();
     expect(find.text('Desactivar'), findsOneWidget);
     expect(find.textContaining('@lucia'), findsNothing);
@@ -484,6 +481,100 @@ void main() {
     // Un número de 8 dígitos llega como DNI.
     expect(PantallaFormularioCliente.desdeBusqueda('45781236').tipoInicial, 'DNI');
     expect(PantallaFormularioCliente.desdeBusqueda('20512345678').tipoInicial, 'RUC');
+  });
+
+  testWidgets('cada movimiento tiene su kebab con Editar y Eliminar; eliminar recalcula la deuda', (t) async {
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    // El servidor falso solo responde al DELETE: devuelve el cliente sin su única deuda.
+    final borrados = <String>[];
+    final servidor = MockClient((req) async {
+      if (req.method != 'DELETE') throw const SocketException('sin red');
+      borrados.add(req.url.path);
+      final sinDeudas = Cliente(id: 'c1', nombre: 'ROSA QUISPE', creadoEn: DateTime.utc(2026, 1, 1), tipoDoc: 'DNI', numDoc: '45781236');
+      return http.Response(jsonEncode({'cliente': sinDeudas.toJson(), 'reabierta': false, 'saldada': false, 'deuda_eliminada': true}), 200, headers: utf8Json);
+    });
+    final e = await estadoSinConexion(rolTrabajador, servidor: servidor);
+    await t.pumpWidget(app(e));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ROSA QUISPE'));
+    await t.pumpAndSettle();
+
+    // Un kebab por movimiento, a la derecha de la fila de fecha y responsable.
+    expect(kebabMovimiento, findsOneWidget);
+    expect(t.getTopRight(kebabMovimiento).dx, greaterThan(t.getTopRight(find.text('Lucía Paredes')).dx));
+    await t.tap(kebabMovimiento);
+    await t.pumpAndSettle();
+    expect(find.text('Editar'), findsOneWidget);
+    expect(find.text('Eliminar'), findsOneWidget);
+    await t.tap(find.text('Eliminar'));
+    await t.pumpAndSettle();
+    expect(find.text('¿Eliminar movimiento?'), findsOneWidget);
+    expect(find.textContaining('la deuda también se eliminará'), findsOneWidget);
+    await t.runAsync(() async {
+      await t.tap(find.text('Eliminar'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await t.pumpAndSettle();
+    expect(borrados, ['/clientes/c1/movimientos/m1']);
+    expect(find.text('Movimiento eliminado · deuda eliminada'), findsOneWidget);
+    expect(find.text('Sin deudas'), findsOneWidget);
+    expect(kebabMovimiento, findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('editar desde el kebab abre el formulario con los conceptos del movimiento', (t) async {
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    final e = await estadoSinConexion(rolTrabajador);
+    await t.runAsync(() async {
+      await e.registrarMovimiento('c1', [const Detalle.dinero(pagoDinero, 2000)], '');
+      await e.sincronizar();
+    });
+    await t.pumpWidget(app(e));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ROSA QUISPE'));
+    await t.pumpAndSettle();
+    // El pago sin enviar no tiene menú; el primer movimiento (ya no es el último) sí.
+    expect(kebabMovimiento, findsOneWidget);
+    await t.tap(kebabMovimiento);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Editar'));
+    await t.pumpAndSettle();
+    expect(find.text('Modificar movimiento'), findsWidgets);
+    expect(find.widgetWithText(TextField, '120.00'), findsOneWidget);
+  });
+
+  testWidgets('al buscar se quitan los filtros elegidos y la «x» también los quita', (t) async {
+    t.view.physicalSize = const Size(1080, 2400);
+    t.view.devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
+    await t.pumpAndSettle();
+    bool elegida(String texto) => t.widget<Ficha>(find.widgetWithText(Ficha, texto)).seleccionada;
+
+    await t.tap(find.text('Balones'));
+    await t.pumpAndSettle();
+    expect(find.text('ROSA QUISPE'), findsNothing);
+    await t.enterText(find.byType(TextField).first, 'rosa');
+    await t.pumpAndSettle();
+    expect(elegida('Balones'), isFalse);
+    expect(find.text('ROSA QUISPE'), findsOneWidget);
+
+    // Durante la búsqueda se pueden volver a elegir; seguir escribiendo no los quita.
+    await t.tap(find.text('Dinero'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'rosa q');
+    await t.pumpAndSettle();
+    expect(elegida('Dinero'), isTrue);
+
+    await t.tap(find.byTooltip('Limpiar búsqueda'));
+    await t.pumpAndSettle();
+    expect(elegida('Dinero'), isFalse);
+    expect(find.text('Clientes sin deuda'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('filtros de clientes: balones, dinero y más de 3 días se suman', (t) async {

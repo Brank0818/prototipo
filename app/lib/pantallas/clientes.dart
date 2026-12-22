@@ -12,7 +12,8 @@ import 'formulario_cliente.dart';
 /// Sin búsqueda: clientes con deuda primero y «Clientes sin deuda» en acordeón.
 /// Con búsqueda: una sola lista de resultados, en orden alfabético.
 /// Encima de la lista, filtros combinables (`FiltrosDeuda`): Balones (debe balones), Dinero (debe dinero) y Más de 3 días;
-/// se suman: aparece quien cumpla cualquiera de los activos.
+/// se suman: aparece quien cumpla cualquiera de los activos. Al empezar una búsqueda se quitan los filtros
+/// elegidos antes (luego se pueden volver a elegir) y la «x» del buscador también los quita.
 class PantallaClientes extends StatefulWidget {
   const PantallaClientes({super.key});
   @override
@@ -135,7 +136,12 @@ class _PantallaClientesState extends State<PantallaClientes> {
       extra: Buscador(
         controller: _buscar,
         pista: 'Buscar por nombre o documento',
-        alCambiar: (v) => setState(() => _consulta = v),
+        alCambiar: (v) => setState(() {
+          // Empieza una búsqueda: los filtros elegidos antes se quitan.
+          if (_consulta.trim().isEmpty && v.trim().isNotEmpty) _filtros = const FiltrosDeuda();
+          _consulta = v;
+        }),
+        alLimpiar: () => setState(() => _filtros = const FiltrosDeuda()),
       ),
       fab: BotonFlotante(
         tooltip: 'Registrar nuevo cliente',
