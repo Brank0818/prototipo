@@ -8,6 +8,7 @@ import '../datos/estado.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
 import '../datos/reporte.dart';
+import '../datos/sistema.dart';
 import 'usuarios.dart';
 
 /// Ajustes, con la estructura de `js/views/settings.js`: usuario, sincronización y cuenta; el tema en la barra
@@ -69,6 +70,7 @@ class PantallaAjustes extends StatelessWidget {
             Boton.secundario('Sincronizar ahora', icono: Ic.refresh, bloque: true, cargando: e.sincronizando, alPulsar: e.sincronizar),
             const SizedBox(height: 10),
             Pista(Ic.server, 'Servidor: ${e.servidor}'),
+            const AvisoBateria(),
           ]),
         ),
         Tarjeta(
@@ -193,4 +195,56 @@ class _BotonReporteState extends State<_BotonReporte> {
   @override
   Widget build(BuildContext context) =>
       Boton.secundario('Imprimir reporte de deudas', icono: Ic.printer, bloque: true, cargando: _generando, alPulsar: _imprimir);
+}
+
+/// Aviso si el ahorro de batería del teléfono restringe la app: así la cola no se envía con la app cerrada
+/// (pasa en Xiaomi y otras marcas). Lleva a «Información de la app» y se vuelve a comprobar al regresar.
+class AvisoBateria extends StatefulWidget {
+  const AvisoBateria({super.key});
+  @override
+  State<AvisoBateria> createState() => _AvisoBateriaState();
+}
+
+class _AvisoBateriaState extends State<AvisoBateria> with WidgetsBindingObserver {
+  bool? _libre;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _comprobar();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState estado) {
+    if (estado == AppLifecycleState.resumed) _comprobar();
+  }
+
+  Future<void> _comprobar() async {
+    final libre = await Sistema.sinRestriccionBateria();
+    if (mounted && libre != _libre) setState(() => _libre = libre);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Sin restricción, o sin forma de saberlo: no se muestra nada.
+    if (_libre != false) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Pista(Ic.warning,
+            'El ahorro de batería limita la app: lo registrado sin conexión no se enviará hasta que la abras. '
+            'En «Ahorro de batería» elige «Sin restricciones».',
+            color: Colores.ambar),
+        const SizedBox(height: 10),
+        Boton.secundario('Quitar restricción de batería', icono: Ic.power, bloque: true, alPulsar: Sistema.abrirAjustesApp),
+      ]),
+    );
+  }
 }

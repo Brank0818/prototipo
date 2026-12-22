@@ -44,6 +44,7 @@ Future<void> main() async {
   );
   EstadoApp.principal = estado;
   await estado.cargar(servidorPorDefecto: servidorPorDefecto);
+
   // Paleta guardada (oscura por defecto, como el theme-color del prototipo) y barras del sistema a juego.
   Colores.usar(claro: estado.modoClaro);
   ajustarBarrasDelSistema();

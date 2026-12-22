@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_control/datos/almacen.dart';
 import 'package:glp_control/datos/api.dart';
@@ -434,6 +435,36 @@ void main() {
       await t.scrollUntilVisible(find.text('Cerrar sesión'), 200, scrollable: find.byType(Scrollable).last);
       expect(find.text('Imprimir reporte de deudas'), ve ? findsOneWidget : findsNothing, reason: rol);
     }
+  });
+
+  testWidgets('Ajustes: aviso del ahorro de batería solo si restringe la app, y abre sus ajustes', (t) async {
+    t.view.physicalSize = const Size(720, 1400);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    const canal = MethodChannel('glp/sistema');
+    final llamadas = <String>[];
+    for (final libre in [false, true]) {
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, (llamada) async {
+        llamadas.add(llamada.method);
+        return llamada.method == 'sinRestriccionBateria' ? libre : null;
+      });
+      await t.pumpWidget(const SizedBox()); // sin reutilizar el estado de la vuelta anterior
+      await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
+      await t.tap(find.text('Ajustes').last);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final boton = find.text('Quitar restricción de batería');
+      expect(boton, libre ? findsNothing : findsOneWidget, reason: 'libre: $libre');
+      if (!libre) {
+        // La barra inferior flotante tapa el final de la lista: se desplaza hasta el último botón.
+        await t.scrollUntilVisible(find.text('Cerrar sesión'), 200, scrollable: find.byType(Scrollable).last);
+        await t.pumpAndSettle();
+        await t.tap(boton);
+        await t.pump();
+        expect(llamadas, contains('abrirAjustesApp'));
+      }
+    }
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, null);
   });
 
   testWidgets('búsqueda sin resultados: ofrece agregar el cliente con lo buscado', (t) async {
