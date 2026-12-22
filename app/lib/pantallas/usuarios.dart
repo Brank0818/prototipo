@@ -132,8 +132,6 @@ class _FormularioUsuarioState extends State<_FormularioUsuario> {
     final u = widget.usuario!;
     final ok = await confirmar(context,
         titulo: '¿Eliminar usuario?',
-        mensaje: 'Se eliminará @${u['usuario']} (${u['nombre']}) y ya no podrá entrar. Sus movimientos y la auditoría conservan su nombre. '
-            'No se puede deshacer y requiere conexión.',
         aceptar: 'Eliminar',
         icono: Ic.trash);
     if (!ok || !mounted) return;

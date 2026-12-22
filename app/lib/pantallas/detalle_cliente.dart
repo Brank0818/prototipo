@@ -88,9 +88,6 @@ class PantallaDetalleCliente extends StatelessWidget {
     final desactivar = c.activo;
     final ok = await confirmar(context,
         titulo: desactivar ? '¿Desactivar cliente?' : '¿Reactivar cliente?',
-        mensaje: desactivar
-            ? 'El cliente no se elimina: se conservan sus deudas y movimientos, pero no podrá registrar nuevas operaciones. Requiere conexión.'
-            : 'El cliente podrá volver a registrar movimientos. Requiere conexión.',
         aceptar: desactivar ? 'Desactivar' : 'Reactivar',
         icono: Ic.power);
     if (!ok || !context.mounted) return;
@@ -245,8 +242,6 @@ class _DeudaState extends State<_Deuda> {
     if (eliminar != true || !mounted) return;
     final ok = await confirmar(context,
         titulo: '¿Eliminar deuda saldada?',
-        mensaje: 'Se borrarán esta deuda y ${plural(k.movimientos.length, 'movimiento', 'movimientos')} de su historial. '
-            'Quedará constancia en la auditoría. No se puede deshacer y requiere conexión.',
         aceptar: 'Eliminar',
         icono: Ic.trash);
     if (!ok || !mounted) return;
@@ -363,12 +358,8 @@ class _Movimiento extends StatelessWidget {
   /// Pide confirmación y elimina el movimiento (requiere conexión).
   Future<void> _eliminar(BuildContext context) async {
     final e = context.read<EstadoApp>();
-    final unico = contrato.movimientos.length == 1;
     final ok = await confirmar(context,
         titulo: '¿Eliminar movimiento?',
-        mensaje: 'Se borrará el movimiento del ${formatoFechaHora(m.fecha)} (${describirDetalles(m.detalles)}) y se recalcularán los saldos'
-            '${unico ? '; es el único de su deuda, así que la deuda también se eliminará' : ''}. '
-            'Quedará constancia en la auditoría. No se puede deshacer y requiere conexión.',
         aceptar: 'Eliminar',
         icono: Ic.trash);
     if (!ok || !context.mounted) return;
@@ -530,17 +521,10 @@ class _DialogoEliminarState extends State<_DialogoEliminar> {
   Widget build(BuildContext context) {
     final c = widget.c;
     final coincide = nombreConfirmado(c, _nombre.text);
-    final movimientos = c.contratos.fold(0, (n, k) => n + k.movimientos.length);
     return Modal(
       icono: Ic.trash,
       titulo: '¿Eliminar cliente?',
       cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(
-          'Se borrarán ${c.nombre} y su historial (${plural(c.contratos.length, 'deuda', 'deudas')}, '
-          '${plural(movimientos, 'movimiento', 'movimientos')}). No se puede deshacer. Requiere conexión.',
-          style: TextStyle(fontSize: 13.5, height: 1.45, color: Colores.texto2),
-        ),
-        const SizedBox(height: 14),
         Text.rich(
           TextSpan(children: [
             const TextSpan(text: 'Para confirmar, escribe '),

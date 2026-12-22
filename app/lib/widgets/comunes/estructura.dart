@@ -199,9 +199,7 @@ class Pantalla extends StatelessWidget {
         children: hijos,
       );
     });
-    if (alRefrescar != null) {
-      lista = RefreshIndicator(color: Colores.acento, backgroundColor: Colores.superficie2, onRefresh: alRefrescar!, child: lista);
-    }
+    if (alRefrescar != null) lista = _DeslizarParaRefrescar(alRefrescar: alRefrescar!, child: lista);
     return Scaffold(
       backgroundColor: Colores.fondo,
       body: Stack(children: [
@@ -456,6 +454,55 @@ class _FijoMenuState extends State<_FijoMenu> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// Deslizar hacia abajo desde el inicio de la lista llama a [alRefrescar] sin ninguna animación
+/// (no hay círculo de carga): una vez por gesto y sin repetir mientras la anterior no termina.
+class _DeslizarParaRefrescar extends StatefulWidget {
+  final Future<void> Function() alRefrescar;
+  final Widget child;
+  const _DeslizarParaRefrescar({required this.alRefrescar, required this.child});
+
+  @override
+  State<_DeslizarParaRefrescar> createState() => _DeslizarParaRefrescarState();
+}
+
+class _DeslizarParaRefrescarState extends State<_DeslizarParaRefrescar> {
+  /// Lo que hay que tirar más allá del inicio para que cuente.
+  static const _umbral = 80.0;
+  var _tirado = 0.0;
+  var _lanzado = false;
+  var _ocupado = false;
+
+  Future<void> _refrescar() async {
+    if (_ocupado) return;
+    _ocupado = true;
+    try {
+      await widget.alRefrescar();
+    } finally {
+      _ocupado = false;
+    }
+  }
+
+  bool _alDesplazar(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    if (n is ScrollStartNotification) {
+      _tirado = 0;
+      _lanzado = false;
+    } else if (n is OverscrollNotification && n.dragDetails != null && n.overscroll < 0) {
+      _tirado -= n.overscroll;
+      if (!_lanzado && _tirado >= _umbral) {
+        _lanzado = true;
+        _refrescar();
+      }
+    } else if (n is ScrollUpdateNotification && n.metrics.pixels > n.metrics.minScrollExtent) {
+      _tirado = 0;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(onNotification: _alDesplazar, child: widget.child);
+}
+
 /// Cierra la sesión tras confirmar (antes intenta enviar lo pendiente de este usuario).
 Future<void> cerrarSesion(BuildContext context) async {
   final e = context.read<EstadoApp>();
@@ -464,12 +511,8 @@ Future<void> cerrarSesion(BuildContext context) async {
     await e.sincronizar();
     if (!context.mounted) return;
   }
-  final quedan = e.enCola.where((p) => p.usuarioId == e.usuario?.id).length;
   final ok = await confirmar(context,
       titulo: '¿Cerrar sesión?',
-      mensaje: quedan > 0
-          ? 'Tienes ${plural(quedan, 'operación', 'operaciones')} sin enviar. No se borrarán: se enviarán cuando vuelvas a entrar con tu usuario y haya conexión.'
-          : 'Tendrás que volver a ingresar tu usuario y contraseña (con conexión).',
       aceptar: 'Cerrar sesión',
       icono: Ic.logout);
   if (!ok || !context.mounted) return;

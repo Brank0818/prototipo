@@ -137,11 +137,8 @@ class _PantallaMovimientoState extends State<PantallaMovimiento> {
       await _mostrarError(chk.error!);
       return;
     }
-    final cliente = e.cliente(widget.clienteId)!;
     final ok = await confirmar(context,
         titulo: '¿Registrar movimiento?',
-        mensaje: (chk.abriraDeuda ? 'Se abrirá una nueva deuda para ${cliente.nombre}.' : 'Se registrará en la deuda ${chk.activo!.etiqueta} de ${cliente.nombre}.') +
-            (chk.saldara ? ' Todos los saldos quedarán en cero y la deuda se marcará como saldada.' : ''),
         icono: Ic.note);
     if (!ok || !mounted) return;
 

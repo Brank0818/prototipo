@@ -210,11 +210,12 @@ class Modal extends StatelessWidget {
       );
 }
 
+/// Confirmación: solo la pregunta y los botones, sin texto debajo.
 Future<bool> confirmar(BuildContext context,
-    {required String titulo, required String mensaje, String aceptar = 'Confirmar', String cancelar = 'Cancelar', List<Forma> icono = Ic.info}) async {
+    {required String titulo, String aceptar = 'Confirmar', String cancelar = 'Cancelar', List<Forma> icono = Ic.info}) async {
   final r = await mostrarDialogo<bool>(
     context,
-    (c) => Modal(icono: icono, titulo: titulo, mensaje: mensaje, acciones: [
+    (c) => Modal(icono: icono, titulo: titulo, acciones: [
       Boton.secundario(cancelar, alPulsar: () => Navigator.pop(c, false)),
       Boton(aceptar, alPulsar: () => Navigator.pop(c, true)),
     ]),

@@ -35,7 +35,7 @@ void main() {
     expect(r.clientes, 52);
     final avisos = <String>[];
     final bytes = await runZonedPrint(() => generarReportePdf(r,
-        fuentes: fuentes(), fecha: DateTime.now(), generadoPor: 'Carlos Ramírez', sincronizado: DateTime.now(), sinEnviar: 1), avisos);
+        fuentes: fuentes(), fecha: DateTime.now(), generadoPor: 'Carlos Ramírez', sinEnviar: 1), avisos);
     expect(bytes.length, greaterThan(1000));
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
     expect(avisos, isEmpty, reason: 'glifos que faltan en la fuente');

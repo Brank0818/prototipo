@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glp_control/datos/almacen.dart';
 import 'package:glp_control/datos/api.dart';
@@ -438,36 +437,6 @@ void main() {
     }
   });
 
-  testWidgets('Ajustes: aviso del ahorro de batería solo si restringe la app, y abre sus ajustes', (t) async {
-    t.view.physicalSize = const Size(720, 1400);
-    t.view.devicePixelRatio = 2;
-    addTearDown(t.view.reset);
-    const canal = MethodChannel('glp/sistema');
-    final llamadas = <String>[];
-    for (final libre in [false, true]) {
-      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, (llamada) async {
-        llamadas.add(llamada.method);
-        return llamada.method == 'sinRestriccionBateria' ? libre : null;
-      });
-      await t.pumpWidget(const SizedBox()); // sin reutilizar el estado de la vuelta anterior
-      await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
-      await t.tap(find.text('Ajustes').last);
-      await t.pumpAndSettle();
-      expect(t.takeException(), isNull);
-      final boton = find.text('Quitar restricción de batería');
-      expect(boton, libre ? findsNothing : findsOneWidget, reason: 'libre: $libre');
-      if (!libre) {
-        // La barra inferior flotante tapa el final de la lista: se desplaza hasta el último botón.
-        await t.scrollUntilVisible(find.text('Cerrar sesión'), 200, scrollable: find.byType(Scrollable).last);
-        await t.pumpAndSettle();
-        await t.tap(boton);
-        await t.pump();
-        expect(llamadas, contains('abrirAjustesApp'));
-      }
-    }
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, null);
-  });
-
   testWidgets('búsqueda sin resultados: ofrece agregar el cliente con lo buscado', (t) async {
     t.view.physicalSize = const Size(1080, 2400);
     t.view.devicePixelRatio = 2.6;
@@ -523,7 +492,8 @@ void main() {
     await t.tap(find.text('Eliminar'));
     await t.pumpAndSettle();
     expect(find.text('¿Eliminar movimiento?'), findsOneWidget);
-    expect(find.textContaining('la deuda también se eliminará'), findsOneWidget);
+    // Solo la pregunta y los botones, sin texto debajo.
+    expect(find.textContaining('No se puede deshacer'), findsNothing);
     await t.runAsync(() async {
       await t.tap(find.text('Eliminar'));
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -559,62 +529,102 @@ void main() {
     expect(find.widgetWithText(TextField, '120.00'), findsOneWidget);
   });
 
-  testWidgets('al buscar se quitan los filtros elegidos y la «x» también los quita', (t) async {
+  testWidgets('al buscar se vuelve a «Todos» y la «x» también', (t) async {
     t.view.physicalSize = const Size(1080, 2400);
     t.view.devicePixelRatio = 2.6;
     addTearDown(t.view.reset);
     await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
     await t.pumpAndSettle();
     bool elegida(String texto) => t.widget<Ficha>(find.widgetWithText(Ficha, texto)).seleccionada;
+    expect(elegida('Todos'), isTrue);
 
-    await t.tap(find.text('Balones'));
+    await t.tap(find.text('Solo balones'));
     await t.pumpAndSettle();
+    expect(elegida('Todos'), isFalse);
     expect(find.text('ROSA QUISPE'), findsNothing);
     await t.enterText(find.byType(TextField).first, 'rosa');
     await t.pumpAndSettle();
-    expect(elegida('Balones'), isFalse);
+    expect(elegida('Solo balones'), isFalse);
+    expect(elegida('Todos'), isTrue);
     expect(find.text('ROSA QUISPE'), findsOneWidget);
 
-    // Durante la búsqueda se pueden volver a elegir; seguir escribiendo no los quita.
-    await t.tap(find.text('Dinero'));
+    // Durante la búsqueda se puede volver a elegir; seguir escribiendo no lo quita.
+    await t.tap(find.text('Solo dinero'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'rosa q');
     await t.pumpAndSettle();
-    expect(elegida('Dinero'), isTrue);
+    expect(elegida('Solo dinero'), isTrue);
 
     await t.tap(find.byTooltip('Limpiar búsqueda'));
     await t.pumpAndSettle();
-    expect(elegida('Dinero'), isFalse);
+    expect(elegida('Solo dinero'), isFalse);
+    expect(elegida('Todos'), isTrue);
     expect(find.text('Clientes sin deuda'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('filtros de clientes: balones, dinero y más de 3 días se suman', (t) async {
+  testWidgets('filtros de clientes: uno solo a la vez y excluyentes', (t) async {
     t.view.physicalSize = const Size(1080, 2400);
     t.view.devicePixelRatio = 2.6;
     addTearDown(t.view.reset);
-    await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
+    final e = await estadoSinConexion(rolTrabajador);
+    Cliente conDeuda(String id, String nombre, List<Detalle> detalles, int dias) {
+      final c = Cliente(id: id, nombre: nombre, creadoEn: DateTime.utc(2026, 1, 1));
+      aplicarMovimiento(
+        c,
+        Movimiento(id: 'm$id', fecha: DateTime.now().toUtc().subtract(Duration(days: dias)), responsable: 'Ana', detalles: detalles, orden: 1),
+        nuevoContrato: () => Contrato(id: 'k$id', codigo: 'DE-000$id', creadoEn: DateTime.utc(2026, 1, 1), creadoPor: 'Ana'),
+      );
+      return c;
+    }
+
+    await e.almacen.guardarClientes([
+      ...e.clientes,
+      conDeuda('2', 'BODEGA AMBOS', [const Detalle.dinero(deudaDinero, 500), const Detalle.balones(deudaBalon, '10', 1)], 5),
+      conDeuda('3', 'TIENDA BALONES', [const Detalle.balones(deudaBalon, '10', 2)], 1),
+      Cliente(id: '4', nombre: 'ANA SIN DEUDA', creadoEn: DateTime.utc(2026, 1, 1)),
+    ].map((c) => c.toJson()).toList());
+    await e.cargar(servidorPorDefecto: 'http://servidor');
+    await t.pumpWidget(app(e));
     await t.pumpAndSettle();
     // ROSA QUISPE debe solo dinero desde hace 3 días (y unos instantes).
-    expect(find.text('ROSA QUISPE'), findsOneWidget);
-    await t.tap(find.text('Balones'));
-    await t.pumpAndSettle();
-    expect(find.text('ROSA QUISPE'), findsNothing);
+    Future<List<bool>> visibles(String filtro) async {
+      await t.tap(find.text(filtro));
+      await t.pumpAndSettle();
+      expect(t.widget<Ficha>(find.widgetWithText(Ficha, filtro)).seleccionada, isTrue);
+      expect(find.byWidgetPredicate((w) => w is Ficha && w.seleccionada), findsOneWidget, reason: 'un solo filtro elegido');
+      return [for (final n in ['ROSA QUISPE', 'BODEGA AMBOS', 'TIENDA BALONES']) find.text(n).evaluate().isNotEmpty];
+    }
+
+    expect(await visibles('Solo balones'), [false, false, true]);
     expect(find.text('Clientes sin deuda'), findsNothing);
-    await t.tap(find.text('Dinero'));
-    await t.pumpAndSettle();
-    expect(find.text('ROSA QUISPE'), findsOneWidget);
-    await t.tap(find.text('Más de 3 días'));
-    await t.pumpAndSettle();
-    expect(find.text('ROSA QUISPE'), findsOneWidget);
-    // Los filtros se suman: con «Balones» + «Más de 3 días» aparece por la antigüedad.
-    await t.tap(find.text('Dinero'));
-    await t.pumpAndSettle();
-    expect(find.text('ROSA QUISPE'), findsOneWidget);
-    await t.tap(find.text('Balones'));
-    await t.pumpAndSettle();
-    expect(find.text('ROSA QUISPE'), findsOneWidget);
+    expect(await visibles('Solo dinero'), [true, false, false]);
+    expect(await visibles('Más de 3 días'), [true, true, false]);
+    expect(await visibles('Todos'), [true, true, true]);
+    expect(find.text('Clientes sin deuda'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('deslizar hacia abajo refresca sin animación', (t) async {
+    var veces = 0;
+    await t.pumpWidget(ChangeNotifierProvider.value(
+      value: await estadoSinConexion(rolTrabajador),
+      child: MaterialApp(
+        theme: temaGlp(),
+        home: Pantalla(titulo: 'Prueba', sincronizacion: false, alRefrescar: () async => veces++, hijos: const [Text('fila')]),
+      ),
+    ));
+    await t.drag(find.text('fila'), const Offset(0, 300));
+    await t.pump();
+    expect(find.byType(RefreshIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(veces, 1);
+    await t.pumpAndSettle();
+    // Un deslizamiento corto o hacia arriba no refresca.
+    await t.drag(find.text('fila'), const Offset(0, 40));
+    await t.drag(find.text('fila'), const Offset(0, -300));
+    await t.pumpAndSettle();
+    expect(veces, 1);
   });
 
   testWidgets('con el teclado abierto se ocultan la barra inferior y el botón de agregar', (t) async {

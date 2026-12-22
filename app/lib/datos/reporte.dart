@@ -36,7 +36,6 @@ Future<Uint8List> generarReportePdf(
   required FuentesReporte fuentes,
   required DateTime fecha,
   required String generadoPor,
-  DateTime? sincronizado,
   int sinEnviar = 0,
 }) async {
   final doc = pw.Document(title: 'Reporte de clientes con deuda', author: generadoPor, creator: 'GLP Control');
@@ -137,12 +136,6 @@ Future<Uint8List> generarReportePdf(
         ]),
         pw.SizedBox(height: 8),
         pw.Divider(color: _morado, thickness: 1.5),
-        pw.Text(
-          'Deuda activa de cada cliente al momento del reporte, de mayor a menor tiempo de deuda. El tiempo de deuda se cuenta desde el último movimiento del cliente; '
-          '«Responsable» es quien registró ese último movimiento.'
-          '${sincronizado == null ? '' : ' Datos sincronizados con el servidor el ${formatoFechaHora(sincronizado)}.'}',
-          style: estilo(8.5, color: _gris),
-        ),
         if (sinEnviar > 0)
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 4),

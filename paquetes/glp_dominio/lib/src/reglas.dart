@@ -546,38 +546,36 @@ Agrupados agruparClientes(Iterable<Cliente> clientes) {
   return Agrupados(con, sin);
 }
 
-/// Filtros de la lista de clientes (se pueden combinar). No son exclusivos: «Balones» muestra a quien
-/// debe balones aunque también deba dinero, y «Dinero» a quien debe dinero aunque también deba balones.
-/// Un saldo negativo (a favor del cliente) también cuenta: es una deuda negativa.
-/// Los filtros activos se suman: aparece quien cumpla cualquiera de ellos (p. ej. «Balones» + «Más de 3 días»
-/// muestra a quien debe balones y también a quien lleva más de 3 días con deuda). Sin deuda no pasa ninguno.
-class FiltrosDeuda {
-  /// Saldo de balones (de cualquier tipo) distinto de cero, deba o no dinero.
-  final bool soloBalones;
+/// Filtro de la lista de clientes: se elige uno solo y es excluyente. «Solo balones» muestra a quien tiene
+/// saldo de balones y ningún saldo de dinero; «Solo dinero», a quien tiene saldo de dinero y ningún saldo de
+/// balones (quien debe las dos cosas solo aparece en «Todos» y, si corresponde, en «Más de 3 días»).
+/// Un saldo negativo (a favor del cliente) también cuenta: es una deuda negativa. Fuera de «Todos», sin deuda
+/// no pasa ninguno.
+enum FiltroDeuda {
+  todos,
 
-  /// Saldo de dinero distinto de cero, deba o no balones.
-  final bool soloDinero;
+  /// Saldo de balones (de cualquier tipo) distinto de cero y dinero en cero.
+  soloBalones,
 
-  /// Su último movimiento tiene más de [diasAntiguedad] días.
-  final bool antiguos;
+  /// Saldo de dinero distinto de cero y todos los balones en cero.
+  soloDinero,
+
+  /// Con deuda y su último movimiento tiene más de [diasAntiguedad] días.
+  antiguos;
 
   static const diasAntiguedad = 3;
 
-  const FiltrosDeuda({this.soloBalones = false, this.soloDinero = false, this.antiguos = false});
-
-  bool get activos => soloBalones || soloDinero || antiguos;
-
-  FiltrosDeuda copiar({bool? soloBalones, bool? soloDinero, bool? antiguos}) => FiltrosDeuda(
-      soloBalones: soloBalones ?? this.soloBalones, soloDinero: soloDinero ?? this.soloDinero, antiguos: antiguos ?? this.antiguos);
-
   bool acepta(Situacion s, DateTime ahora) {
-    if (!activos) return true;
+    if (this == todos) return true;
     if (!s.conDeuda) return false;
     final b = s.saldo;
     final desde = s.ultimoMovimientoEn;
-    return (soloBalones && b.hayBalones) ||
-        (soloDinero && b.dinero != 0) ||
-        (antiguos && desde != null && ahora.difference(desde) > const Duration(days: diasAntiguedad));
+    return switch (this) {
+      todos => true,
+      soloBalones => b.hayBalones && b.dinero == 0,
+      soloDinero => b.dinero != 0 && !b.hayBalones,
+      antiguos => desde != null && ahora.difference(desde) > const Duration(days: diasAntiguedad),
+    };
   }
 
   List<ClienteListado> aplicar(Iterable<ClienteListado> lista, DateTime ahora) => [for (final x in lista) if (acepta(x.situacion, ahora)) x];

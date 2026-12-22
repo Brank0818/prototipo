@@ -11,9 +11,8 @@ import 'formulario_cliente.dart';
 /// Pantalla principal, como `js/views/clients.js`.
 /// Sin búsqueda: clientes con deuda primero y «Clientes sin deuda» en acordeón.
 /// Con búsqueda: una sola lista de resultados, en orden alfabético.
-/// Encima de la lista, filtros combinables (`FiltrosDeuda`): Balones (debe balones), Dinero (debe dinero) y Más de 3 días;
-/// se suman: aparece quien cumpla cualquiera de los activos. Al empezar una búsqueda se quitan los filtros
-/// elegidos antes (luego se pueden volver a elegir) y la «x» del buscador también los quita.
+/// Encima de la lista, un filtro excluyente (`FiltroDeuda`): Todos, Solo balones, Solo dinero o Más de 3 días.
+/// Al empezar una búsqueda se vuelve a «Todos» (luego se puede elegir otro) y la «x» del buscador también.
 class PantallaClientes extends StatefulWidget {
   const PantallaClientes({super.key});
   @override
@@ -24,7 +23,7 @@ class _PantallaClientesState extends State<PantallaClientes> {
   final _buscar = TextEditingController();
   var _consulta = '';
   var _acordeonAbierto = false;
-  var _filtros = const FiltrosDeuda();
+  var _filtro = FiltroDeuda.todos;
 
   /// Antes de cambiar de pantalla se suelta el foco del buscador: así, al volver a la
   /// lista, el teclado no se abre solo.
@@ -48,43 +47,36 @@ class _PantallaClientesState extends State<PantallaClientes> {
     final pendientes = {for (final p in e.enCola) p.clienteId};
     bool sinEnviar(ClienteListado x) => x.cliente.pendiente || pendientes.contains(x.cliente.id);
 
-    // Encima de la lista: los tres filtros se reparten el ancho (se activan y desactivan por separado).
+    // Encima de la lista: se elige un solo filtro. Las fichas se reparten el ancho: en una fila si caben
+    // las cuatro y, en el celular, en dos filas de dos (así ninguna queda cortada).
+    Widget ficha(String texto, FiltroDeuda f) =>
+        Expanded(child: Ficha(texto, encoger: true, seleccionada: _filtro == f, alPulsar: () => setState(() => _filtro = f)));
+    Widget fila(List<Widget> fichas) => Row(children: [for (final (i, f) in fichas.indexed) ...[if (i > 0) const SizedBox(width: 8), f]]);
+    final fichas = [
+      ficha('Todos', FiltroDeuda.todos),
+      ficha('Solo balones', FiltroDeuda.soloBalones),
+      ficha('Solo dinero', FiltroDeuda.soloDinero),
+      ficha('Más de ${FiltroDeuda.diasAntiguedad} días', FiltroDeuda.antiguos),
+    ];
     final filtros = Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: Row(children: [
-        Expanded(
-          child: Ficha('Balones',
-              encoger: true,
-              seleccionada: _filtros.soloBalones,
-              alPulsar: () => setState(() => _filtros = _filtros.copiar(soloBalones: !_filtros.soloBalones))),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Ficha('Dinero',
-              encoger: true,
-              seleccionada: _filtros.soloDinero,
-              alPulsar: () => setState(() => _filtros = _filtros.copiar(soloDinero: !_filtros.soloDinero))),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Ficha('Más de ${FiltrosDeuda.diasAntiguedad} días',
-              encoger: true,
-              seleccionada: _filtros.antiguos,
-              alPulsar: () => setState(() => _filtros = _filtros.copiar(antiguos: !_filtros.antiguos))),
-        ),
-      ]),
+      child: LayoutBuilder(
+        builder: (context, k) => k.maxWidth >= 480
+            ? fila(fichas)
+            : Column(children: [fila(fichas.sublist(0, 2)), const SizedBox(height: 8), fila(fichas.sublist(2))]),
+      ),
     );
 
     final consulta = _consulta.trim();
     final ahora = DateTime.now();
     final List<Widget> cuerpo;
     if (consulta.isNotEmpty) {
-      final r = _filtros.aplicar(buscarClientes(e.clientes, consulta), ahora);
+      final r = _filtro.aplicar(buscarClientes(e.clientes, consulta), ahora);
       cuerpo = [
         filtros,
         Seccion('Resultados', extra: Contador(r.length)),
-        if (r.isEmpty && _filtros.activos)
-          EstadoVacio(icono: Ic.search, titulo: 'Sin resultados', mensaje: 'Ningún cliente con deuda coincide con “$consulta” y los filtros elegidos.')
+        if (r.isEmpty && _filtro != FiltroDeuda.todos)
+          EstadoVacio(icono: Ic.search, titulo: 'Sin resultados', mensaje: 'Ningún cliente con deuda coincide con “$consulta” y el filtro elegido.')
         else if (r.isEmpty)
           EstadoVacio(
             icono: Ic.search,
@@ -95,14 +87,14 @@ class _PantallaClientesState extends State<PantallaClientes> {
         else
           _Rejilla([for (final x in r) _TarjetaCliente(x, sinEnviar: sinEnviar(x), alPulsar: () => _abrir(x.cliente))]),
       ];
-    } else if (_filtros.activos) {
-      // Con filtros solo cuentan los clientes con deuda: el acordeón de «sin deuda» no se muestra.
-      final r = _filtros.aplicar(agruparClientes(e.clientes).conDeuda, ahora);
+    } else if (_filtro != FiltroDeuda.todos) {
+      // Con un filtro solo cuentan los clientes con deuda: el acordeón de «sin deuda» no se muestra.
+      final r = _filtro.aplicar(agruparClientes(e.clientes).conDeuda, ahora);
       cuerpo = [
         filtros,
         Seccion('Filtrados', extra: Contador(r.length)),
         if (r.isEmpty)
-          const EstadoVacio(icono: Ic.search, titulo: 'Sin resultados', mensaje: 'Ningún cliente con deuda cumple los filtros elegidos.')
+          const EstadoVacio(icono: Ic.search, titulo: 'Sin resultados', mensaje: 'Ningún cliente con deuda cumple el filtro elegido.')
         else
           _Rejilla([for (final x in r) _TarjetaCliente(x, sinEnviar: sinEnviar(x), alPulsar: () => _abrir(x.cliente))]),
       ];
@@ -137,11 +129,11 @@ class _PantallaClientesState extends State<PantallaClientes> {
         controller: _buscar,
         pista: 'Buscar por nombre o documento',
         alCambiar: (v) => setState(() {
-          // Empieza una búsqueda: los filtros elegidos antes se quitan.
-          if (_consulta.trim().isEmpty && v.trim().isNotEmpty) _filtros = const FiltrosDeuda();
+          // Empieza una búsqueda: se vuelve a «Todos».
+          if (_consulta.trim().isEmpty && v.trim().isNotEmpty) _filtro = FiltroDeuda.todos;
           _consulta = v;
         }),
-        alLimpiar: () => setState(() => _filtros = const FiltrosDeuda()),
+        alLimpiar: () => setState(() => _filtro = FiltroDeuda.todos),
       ),
       fab: BotonFlotante(
         tooltip: 'Registrar nuevo cliente',
