@@ -105,7 +105,7 @@ void main() {
     expect(find.text('Back'), findsNothing);
   });
 
-  testWidgets('detalle: sin documento bajo el nombre, la tarjeta abre los datos y el trabajador no desactiva', (t) async {
+  testWidgets('detalle: sin documento bajo el nombre, solo el nombre abre los datos y el trabajador no desactiva', (t) async {
     await t.pumpWidget(app(await estadoSinConexion(rolTrabajador)));
     await t.tap(find.text('ROSA QUISPE'));
     await t.pumpAndSettle();
@@ -118,6 +118,10 @@ void main() {
     await t.tapAt(const Offset(5, 300)); // cierra el menú
     await t.pumpAndSettle();
 
+    // Tocar el saldo de la tarjeta no abre nada; el nombre sí.
+    await t.tap(find.text('S/ 120.00'));
+    await t.pumpAndSettle();
+    expect(find.text('Cliente desde'), findsNothing);
     await t.tap(find.text('ROSA QUISPE'));
     await t.pumpAndSettle();
     expect(find.text('Cliente desde'), findsOneWidget);
@@ -504,10 +508,18 @@ void main() {
     // Un kebab por movimiento, a la derecha de la fila de fecha y responsable.
     expect(kebabMovimiento, findsOneWidget);
     expect(t.getTopRight(kebabMovimiento).dx, greaterThan(t.getTopRight(find.text('Lucía Paredes')).dx));
+    // El monto termina donde empieza el kebab (con su pequeña separación).
+    final finMonto = t.getTopRight(find.text('+ S/ 120.00')).dx;
+    expect(finMonto, lessThanOrEqualTo(t.getTopLeft(kebabMovimiento).dx));
+    expect(finMonto, greaterThan(t.getTopLeft(kebabMovimiento).dx - 6));
     await t.tap(kebabMovimiento);
     await t.pumpAndSettle();
     expect(find.text('Editar'), findsOneWidget);
     expect(find.text('Eliminar'), findsOneWidget);
+    // Una línea divisora separa Editar de Eliminar.
+    final linea = find.byWidgetPredicate((w) => w is Container && w.constraints == const BoxConstraints.tightFor(height: 1));
+    expect(linea, findsOneWidget);
+    expect(t.getCenter(linea).dy, inExclusiveRange(t.getCenter(find.text('Editar')).dy, t.getCenter(find.text('Eliminar')).dy));
     await t.tap(find.text('Eliminar'));
     await t.pumpAndSettle();
     expect(find.text('¿Eliminar movimiento?'), findsOneWidget);

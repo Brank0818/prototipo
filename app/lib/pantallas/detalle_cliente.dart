@@ -10,7 +10,7 @@ import 'formulario_cliente.dart';
 import 'movimiento.dart';
 
 /// Detalle, como `js/views/detail.js`: resumen compacto de la deuda actual y deudas en
-/// acordeones con su historial (tocar la tarjeta del nombre abre los datos). Llamar (si tiene
+/// acordeones con su historial (tocar el nombre del cliente abre sus datos). Llamar (si tiene
 /// teléfono), Ver datos, Editar, Desactivar (solo administradores) o Reactivar y
 /// (solo administradores, cliente desactivado) Eliminar están en el menú kebab.
 /// Cada movimiento ya enviado tiene, con el cliente activo, su propio menú kebab a la derecha
@@ -103,7 +103,7 @@ class PantallaDetalleCliente extends StatelessWidget {
 }
 
 /// `.debt-summary`: nombre, estado, franja de saldos y botón de nuevo movimiento.
-/// Al tocarla se abren los datos del cliente ([alPulsar]).
+/// Solo al tocar el nombre se abren los datos del cliente ([alPulsar]).
 class _Resumen extends StatelessWidget {
   final Cliente c;
   final bool sinEnviar;
@@ -118,17 +118,21 @@ class _Resumen extends StatelessWidget {
     return Material(
       color: Colores.superficie,
       shape: forma,
-      child: InkWell(
-        customBorder: forma,
-        onTap: alPulsar,
-        child: Padding(
+      child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             LayoutBuilder(
               builder: (context, k) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(c.nombre, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w400, height: 1.2)),
+                    Semantics(
+                      button: true,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(Radios.sm),
+                        onTap: alPulsar,
+                        child: Text(c.nombre, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w400, height: 1.2)),
+                      ),
+                    ),
                   ]),
                 ),
                 SizedBox(width: 12),
@@ -178,7 +182,6 @@ class _Resumen extends StatelessWidget {
                   alto: 42,
                   alPulsar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PantallaMovimiento(clienteId: c.id)))),
           ]),
-        ),
       ),
     );
   }
@@ -387,38 +390,45 @@ class _Movimiento extends StatelessWidget {
       child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        // Fecha y responsable (pasan a dos líneas si no caben); el menú kebab, siempre a la derecha.
-        Row(children: [
+        // A la izquierda, fecha y responsable (pasan a dos líneas si no caben) y los conceptos, que
+        // terminan donde empieza el menú kebab, siempre a la derecha.
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 10,
-              runSpacing: 4,
-              children: [
-                Text(formatoFechaHora(m.fecha), style: const TextStyle(fontSize: 13.5)),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icono(Ic.user, tamano: 14, color: Colores.apagado),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(m.responsable, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colores.apagado))),
-                  if (m.pendiente) ...[const SizedBox(width: 6), Icono(Ic.cloudUp, tamano: 15, color: Colores.ambar)],
-                ]),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 4,
+                children: [
+                  Text(formatoFechaHora(m.fecha), style: const TextStyle(fontSize: 13.5)),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icono(Ic.user, tamano: 14, color: Colores.apagado),
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(m.responsable, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colores.apagado))),
+                    if (m.pendiente) ...[const SizedBox(width: 6), Icono(Ic.cloudUp, tamano: 15, color: Colores.ambar)],
+                  ]),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (final (i, d) in m.detalles.indexed) ...[
+                if (i > 0) const SizedBox(height: 8),
+                FilaConcepto(d),
               ],
-            ),
+            ]),
           ),
           if (editar) ...[
             const SizedBox(width: 4),
-            MenuKebab(pequeno: true, opciones: [
-              OpcionMenu('Editar', Ic.pencil, () => _editar(context)),
-              OpcionMenu('Eliminar', Ic.trash, () => _eliminar(context), peligro: true),
-            ]),
+            // Subido para que su centro quede a la altura de la fecha.
+            Transform.translate(
+              offset: const Offset(0, -8),
+              child: MenuKebab(pequeno: true, opciones: [
+                OpcionMenu('Editar', Ic.pencil, () => _editar(context)),
+                OpcionMenu('Eliminar', Ic.trash, () => _eliminar(context), peligro: true, lineaAntes: true),
+              ]),
+            ),
           ],
         ]),
-        const SizedBox(height: 10),
-        for (final (i, d) in m.detalles.indexed) ...[
-          if (i > 0) const SizedBox(height: 8),
-          FilaConcepto(d),
-        ],
         if (m.notas.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(top: 10),

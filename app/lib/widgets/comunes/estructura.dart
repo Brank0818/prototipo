@@ -130,7 +130,10 @@ class OpcionMenu {
 
   /// Acción destructiva (eliminar): icono y texto en rojo.
   final bool peligro;
-  const OpcionMenu(this.etiqueta, this.icono, this.accion, {this.peligro = false});
+
+  /// Una línea divisora la separa de la opción anterior.
+  final bool lineaAntes;
+  const OpcionMenu(this.etiqueta, this.icono, this.accion, {this.peligro = false, this.lineaAntes = false});
 }
 
 /// `ui.layout`: barra superior + contenido desplazable (+ botón flotante y barra inferior).
@@ -342,7 +345,9 @@ class MenuKebab extends StatelessWidget {
                   child: Text(titulo!.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, letterSpacing: 0.66, color: Colores.apagado)),
                 ),
               ),
-            for (final o in opciones)
+            for (final o in opciones) ...[
+              if (o.lineaAntes)
+                _FijoMenu(alto: 9, child: Center(child: Container(height: 1, color: Colores.linea))),
               PopupMenuItem<VoidCallback>(
                 value: o.accion,
                 height: 42,
@@ -354,6 +359,7 @@ class MenuKebab extends StatelessWidget {
                       child: Text(o.etiqueta, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: o.peligro ? Colores.rojo : Colores.texto2))),
                 ]),
               ),
+            ],
           ],
           // El InkWell es del PopupMenuButton: círculo y resaltado como el botón de atrás.
           borderRadius: BorderRadius.circular(pequeno ? 17 : 20),
