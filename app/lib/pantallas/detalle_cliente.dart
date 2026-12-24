@@ -256,8 +256,7 @@ class _DeudaState extends State<_Deuda> {
   Widget build(BuildContext context) {
     final k = widget.k;
     final movimientos = [...k.movimientos]..sort((a, b) => b.fecha.compareTo(a.fecha));
-    final fechas = ['Inicio ${formatoFechaHora(k.creadoEn)}', if (!k.activo && k.canceladoEn != null) 'Saldada ${formatoFechaHora(k.canceladoEn!)}'];
-    final estiloEdad = TextStyle(fontSize: 12.5, color: Colores.apagado);
+    final estiloFecha = TextStyle(fontSize: 12.5, color: Colores.texto2);
     final eliminable = !k.activo && context.select<EstadoApp, bool>((e) => e.esAdmin);
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -282,19 +281,30 @@ class _DeudaState extends State<_Deuda> {
                 padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
                 decoration: BoxDecoration(border: _abierta ? Border(bottom: BorderSide(color: Colores.linea)) : null),
                 child: Row(children: [
+                  // En una fila: fecha de inicio y, si está saldada, la de fin (sin hora ni iconos); se reduce si no cabe.
                   Expanded(
-                    child: Row(children: [
-                      Icono(Ic.clock, tamano: 14, color: Colores.apagado),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: k.activo
-                            ? Antiguedad(ultimaFechaMovimiento(k), estilo: estiloEdad)
-                            : Text(duracion(k.creadoEn, k.canceladoEn ?? k.creadoEn), style: estiloEdad, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ),
-                    ]),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text('Inicio ${formatoFecha(k.creadoEn)}', maxLines: 1, style: estiloFecha),
+                        if (!k.activo && k.canceladoEn != null) ...[
+                          // Línea vertical entre la fecha de inicio y la de fin.
+                          Container(width: 1, height: 14, margin: const EdgeInsets.symmetric(horizontal: 10), color: Colores.linea2),
+                          Text('Fin ${formatoFecha(k.canceladoEn!)}', maxLines: 1, style: estiloFecha),
+                        ],
+                      ]),
+                    ),
                   ),
                   SizedBox(width: 10),
-                  k.activo ? Etiqueta.oscura('Activa') : const Etiqueta.apagada('Saldada'),
+                  if (k.pendiente) ...[const PuntoPendiente(), const SizedBox(width: 8)],
+                  // Saldada: solo un punto gris, sin texto.
+                  k.activo
+                      ? Etiqueta.oscura('Activa')
+                      : Semantics(
+                          label: 'Saldada',
+                          child: Container(width: 8, height: 8, decoration: BoxDecoration(color: Colores.apagado, shape: BoxShape.circle)),
+                        ),
                   const SizedBox(width: 10),
                   AnimatedRotation(
                     turns: _abierta ? 0.5 : 0,
@@ -310,13 +320,6 @@ class _DeudaState extends State<_Deuda> {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                child: Row(children: [
-                  Expanded(child: Text(fechas.join(' · '), style: TextStyle(fontSize: 12, color: Colores.apagado))),
-                  if (k.pendiente) ...[const SizedBox(width: 8), const PuntoPendiente()],
-                ]),
-              ),
               if (movimientos.isEmpty)
                 const EstadoVacio(icono: Ic.history, titulo: 'Sin movimientos')
               else
@@ -343,12 +346,17 @@ class _Movimiento extends StatelessWidget {
     mostrarPopover(
       context,
       punto,
-      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text('Saldo', style: TextStyle(fontSize: 11.5, color: Colores.apagado)),
-        const SizedBox(height: 2),
-        Text(formatoSoles(s.dinero), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w300, height: 1.15)),
-        if (s.hayBalones) ...[const SizedBox(height: 10), FichasBalones(s)],
-      ]),
+      // Una sola fila: el dinero y, a su lado, los tres tipos de balón (también en cero); se reduce si no cabe.
+      FittedBox(
+        key: const ValueKey('saldo-movimiento'),
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(formatoSoles(s.dinero), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w300, height: 1.15)),
+          const SizedBox(width: 12),
+          FichasBalones(s, unaFila: true, ceros: true),
+        ]),
+      ),
     );
   }
 
@@ -412,7 +420,7 @@ class _Movimiento extends StatelessWidget {
             const SizedBox(width: 4),
             // Subido para que su centro quede a la altura de la fecha.
             Transform.translate(
-              offset: const Offset(0, -8),
+              offset: const Offset(0, -10),
               child: MenuKebab(pequeno: true, opciones: [
                 OpcionMenu('Editar', Ic.pencil, () => _editar(context)),
                 OpcionMenu('Eliminar', Ic.trash, () => _eliminar(context), peligro: true, lineaAntes: true),
@@ -457,7 +465,6 @@ class _DialogoDatos extends StatelessWidget {
       (Ic.idcard, 'Documento', c.documento.isEmpty ? 'Sin documento' : c.documento),
       (Ic.phone, 'Teléfono', c.telefono.isEmpty ? 'Sin teléfono' : c.telefono),
       (Ic.pin, 'Dirección', c.direccion.isEmpty ? 'Sin dirección' : c.direccion),
-      (Ic.clock, 'Cliente desde', formatoFecha(c.creadoEn)),
       (Ic.power, 'Estado', c.activo ? 'Activo' : 'Inactivo'),
     ];
     final angosto = MediaQuery.sizeOf(context).width <= 380;

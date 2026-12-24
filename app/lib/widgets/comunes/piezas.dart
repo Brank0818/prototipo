@@ -424,14 +424,17 @@ class FichasBalones extends StatelessWidget {
 
   /// Sobre un [FondoHeroe]: fondos translúcidos del color del texto, que dejan ver el degradado.
   final bool sobreHeroe;
-  const FichasBalones(this.saldo, {super.key, this.antes = const [], this.unaFila = false, this.sobreHeroe = false});
+
+  /// Muestra los tres tipos de balón aunque alguno esté en cero (saldo de un movimiento).
+  final bool ceros;
+  const FichasBalones(this.saldo, {super.key, this.antes = const [], this.unaFila = false, this.sobreHeroe = false, this.ceros = false});
 
   @override
   Widget build(BuildContext context) {
     final fichas = <Widget>[
         ...antes,
         for (final b in balones)
-          if (saldo.balones[b.id] != 0)
+          if (ceros || saldo.balones[b.id] != 0)
             Container(
               height: 26,
               padding: const EdgeInsets.only(left: 3, right: 9),

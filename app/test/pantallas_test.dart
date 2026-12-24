@@ -121,10 +121,11 @@ void main() {
     // Tocar el saldo de la tarjeta no abre nada; el nombre sí.
     await t.tap(find.text('S/ 120.00'));
     await t.pumpAndSettle();
-    expect(find.text('Cliente desde'), findsNothing);
+    expect(find.text('Documento'), findsNothing);
     await t.tap(find.text('ROSA QUISPE'));
     await t.pumpAndSettle();
-    expect(find.text('Cliente desde'), findsOneWidget);
+    expect(find.text('Documento'), findsOneWidget);
+    expect(find.text('Cliente desde'), findsNothing);
     expect(find.textContaining('45781236'), findsOneWidget);
   });
 
@@ -256,13 +257,21 @@ void main() {
     await t.tapAt(const Offset(10, 10));
     await t.pumpAndSettle();
 
+    // Encabezado de la deuda activa: solo la fecha de inicio, sin hora ni antigüedad.
+    expect(find.byWidgetPredicate((w) => w is Text && RegExp(r'^Inicio [^:]+$').hasMatch(w.data ?? '')), findsOneWidget);
+
     // Tocar un movimiento muestra lo que se debía justo después de él.
     await t.tap(find.text('Debe efectivo'));
     await t.pumpAndSettle();
-    expect(find.text('Saldo'), findsOneWidget);
+    final saldo = find.byKey(const ValueKey('saldo-movimiento'));
+    expect(saldo, findsOneWidget);
+    expect(find.text('Saldo'), findsNothing);
+    for (final b in balones) {
+      expect(find.descendant(of: saldo, matching: find.text(b.etiqueta)), findsOneWidget);
+    }
     await t.tapAt(const Offset(10, 10));
     await t.pumpAndSettle();
-    expect(find.text('Saldo'), findsNothing);
+    expect(saldo, findsNothing);
 
     await t.tap(find.text('Nuevo movimiento'));
     await t.pumpAndSettle();
@@ -393,7 +402,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('ROSA QUISPE'));
     await t.pumpAndSettle();
-    await t.longPress(find.text('Saldada'));
+    expect(find.text('Saldada'), findsNothing); // solo el punto gris
+    await t.longPress(find.textContaining(RegExp(r'^Fin ')));
     await t.pumpAndSettle();
     await t.tap(find.text('Eliminar deuda'));
     await t.pumpAndSettle();

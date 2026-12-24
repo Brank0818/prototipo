@@ -1,7 +1,7 @@
 part of '../comunes.dart';
 
 // ---------------------------------------------------------------------------
-// Navegación principal (barra inferior flotante)
+// Navegación principal (barra inferior)
 // ---------------------------------------------------------------------------
 
 /// Pestañas de la barra inferior.
@@ -29,7 +29,7 @@ abstract final class Navegacion {
   }
 }
 
-/// `.bottom-nav`: barra flotante con desenfoque, pegada abajo.
+/// `.bottom-nav`: barra con desenfoque pegada abajo, a todo el ancho.
 class NavegacionInferior extends StatelessWidget {
   final String activa;
   final ValueChanged<String> alElegir;
@@ -39,27 +39,23 @@ class NavegacionInferior extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = context.watch<EstadoApp>();
     final abajo = MediaQuery.paddingOf(context).bottom;
+    // A todo el ancho, con el borde superior; su fondo sigue bajo los botones de navegación del
+    // celular (la franja de [abajo]).
     return Positioned(
-      left: 16,
-      right: 16,
-      bottom: 4 + abajo,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: DecoratedBox(
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(Radios.lg), boxShadow: Colores.sombra),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(Radios.lg),
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                child: Container(
-                  height: 66,
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colores.navFondo,
-                    borderRadius: BorderRadius.circular(Radios.lg),
-                    border: Border.all(color: Colores.linea2),
-                  ),
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: Container(
+            padding: EdgeInsets.fromLTRB(6, 6, 6, 6 + abajo),
+            decoration: BoxDecoration(color: Colores.navFondo, border: Border(top: BorderSide(color: Colores.linea2))),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: SizedBox(
+                  height: 54,
                   child: Row(children: [
                     for (final (i, (id, etiqueta, icono)) in pestanasDe(admin: e.esAdmin).indexed) ...[
                       if (i > 0) const SizedBox(width: 4),
@@ -290,7 +286,8 @@ class _CajaIcono extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lado = pequeno ? 34.0 : 40.0;
+    // El kebab de cada movimiento (redondo y pequeño) es algo mayor que los demás pequeños.
+    final lado = pequeno ? (redondo ? 38.0 : 34.0) : 40.0;
     // Los redondos (atrás y kebab de la barra superior) van sin fondo ni borde: al pulsarlos se
     // ilumina un círculo ([_resaltado]).
     final ShapeBorder forma = redondo
@@ -299,7 +296,7 @@ class _CajaIcono extends StatelessWidget {
             borderRadius: BorderRadius.circular(pequeno ? 9 : Radios.sm),
             side: pequeno ? BorderSide(color: Colores.linea2) : BorderSide.none,
           );
-    final caja = SizedBox(width: lado, height: lado, child: Center(child: Icono(icono, tamano: pequeno ? 16 : 19)));
+    final caja = SizedBox(width: lado, height: lado, child: Center(child: Icono(icono, tamano: pequeno ? (redondo ? 18 : 16) : 19)));
     return Material(
       type: MaterialType.transparency,
       shape: forma,
@@ -331,7 +328,7 @@ class MenuKebab extends StatelessWidget {
           data: Theme.of(context).copyWith(highlightColor: _resaltado),
           child: PopupMenuButton<VoidCallback>(
           tooltip: '',
-          offset: Offset(0, pequeno ? 38 : 48),
+          offset: Offset(0, pequeno ? 42 : 48),
           constraints: BoxConstraints.tightFor(width: pequeno ? 200 : 268),
           onSelected: (accion) => accion(),
           itemBuilder: (_) => [
@@ -360,7 +357,7 @@ class MenuKebab extends StatelessWidget {
             ],
           ],
           // El InkWell es del PopupMenuButton: círculo y resaltado como el botón de atrás.
-          borderRadius: BorderRadius.circular(pequeno ? 17 : 20),
+          borderRadius: BorderRadius.circular(pequeno ? 19 : 20),
           child: _CajaIcono(Ic.kebab, redondo: true, pequeno: pequeno),
         ),
         ),
